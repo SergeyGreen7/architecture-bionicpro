@@ -1,1 +1,5 @@
 BIONICPRO_AUTH_CLIENT_SECRET=fd50b10f9216508fd77efc467723bc0cdb6a494a8c7aced17bd2988188299d74
+LDAP_BIND_PASSWORD=bionicpro-local-ldap-bind
+LDAP_ADMIN_PASSWORD=bionicpro-local-ldap-admin
+LDAP_CONFIG_PASSWORD=bionicpro-local-ldap-config
+REPORTS_API_URL=http://localhost:8001

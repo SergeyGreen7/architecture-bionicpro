@@ -3,3 +3,5 @@
 __pycache__/
 .venv/
 2024__yandex-architecture-sso.code-workspace
+
+.vscode

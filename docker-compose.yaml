@@ -1,6 +1,30 @@
 version: '3.8'
 
 services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: BionicPRO Branch
+      LDAP_DOMAIN: example.com
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:-bionicpro-local-ldap-admin}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD:-bionicpro-local-ldap-config}
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_USERNAME: readonly
+      LDAP_READONLY_USER_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
+      LDAP_TLS: "false"
+    volumes:
+      - ./ldap/config.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/01-bionicpro.ldif:ro
+      - ldap_data:/var/lib/ldap
+      - ldap_config:/etc/ldap/slapd.d
+    networks:
+      - directory
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://127.0.0.1:389 -D cn=readonly,dc=example,dc=com -w \"$$LDAP_READONLY_USER_PASSWORD\" -b ou=People,dc=example,dc=com -s base dn >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   keycloak_db:
     image: postgres:14
     environment:
@@ -23,6 +47,7 @@ services:
       KC_HOSTNAME_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       BIONICPRO_AUTH_CLIENT_SECRET: ${BIONICPRO_AUTH_CLIENT_SECRET:?Set BIONICPRO_AUTH_CLIENT_SECRET in .env or in the shell}
       BIONICPRO_AUTH_PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
     command: 
       - start-dev
       - --import-realm
@@ -30,8 +55,14 @@ services:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     ports:
       - "127.0.0.1:8080:8080"
+    networks:
+      - default
+      - directory
     depends_on:
-      - keycloak_db
+      keycloak_db:
+        condition: service_started
+      ldap:
+        condition: service_healthy
   bionicpro-auth:
     build: ./backend
     environment:
@@ -39,7 +70,7 @@ services:
       PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
-      REPORTS_API_URL: ${REPORTS_API_URL:-http://host.docker.internal:8000}
+      REPORTS_API_URL: ${REPORTS_API_URL:-http://localhost:8001}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -52,3 +83,11 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - bionicpro-auth
+
+networks:
+  directory:
+    internal: true
+
+volumes:
+  ldap_data:
+  ldap_config:

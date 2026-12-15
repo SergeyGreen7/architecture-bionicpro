@@ -112,6 +112,95 @@
         "realmRoles": ["prothetic_user"]
       }
     ],
+    "components": {
+      "org.keycloak.storage.UserStorageProvider": [
+        {
+          "name": "bionicpro-branch-ldap",
+          "providerId": "ldap",
+          "config": {
+            "enabled": ["true"],
+            "priority": ["0"],
+            "vendor": ["other"],
+            "editMode": ["READ_ONLY"],
+            "importEnabled": ["true"],
+            "syncRegistrations": ["false"],
+            "cachePolicy": ["NO_CACHE"],
+            "connectionUrl": ["ldap://ldap:389"],
+            "connectionTimeout": ["5000"],
+            "readTimeout": ["5000"],
+            "authType": ["simple"],
+            "bindDn": ["cn=readonly,dc=example,dc=com"],
+            "bindCredential": ["${LDAP_BIND_PASSWORD}"],
+            "usersDn": ["ou=People,dc=example,dc=com"],
+            "searchScope": ["1"],
+            "usernameLDAPAttribute": ["uid"],
+            "rdnLDAPAttribute": ["uid"],
+            "uuidLDAPAttribute": ["entryUUID"],
+            "userObjectClasses": ["inetOrgPerson"]
+          },
+          "subComponents": {
+            "org.keycloak.storage.ldap.mappers.LDAPStorageMapper": [
+              {
+                "name": "username",
+                "providerId": "user-attribute-ldap-mapper",
+                "config": {
+                  "user.model.attribute": ["username"],
+                  "ldap.attribute": ["uid"],
+                  "read.only": ["true"],
+                  "always.read.value.from.ldap": ["true"]
+                }
+              },
+              {
+                "name": "first name",
+                "providerId": "user-attribute-ldap-mapper",
+                "config": {
+                  "user.model.attribute": ["firstName"],
+                  "ldap.attribute": ["cn"],
+                  "read.only": ["true"],
+                  "always.read.value.from.ldap": ["true"]
+                }
+              },
+              {
+                "name": "last name",
+                "providerId": "user-attribute-ldap-mapper",
+                "config": {
+                  "user.model.attribute": ["lastName"],
+                  "ldap.attribute": ["sn"],
+                  "read.only": ["true"],
+                  "always.read.value.from.ldap": ["true"]
+                }
+              },
+              {
+                "name": "email",
+                "providerId": "user-attribute-ldap-mapper",
+                "config": {
+                  "user.model.attribute": ["email"],
+                  "ldap.attribute": ["mail"],
+                  "read.only": ["true"],
+                  "always.read.value.from.ldap": ["true"]
+                }
+              },
+              {
+                "name": "branch-realm-roles",
+                "providerId": "role-ldap-mapper",
+                "config": {
+                  "roles.dn": ["ou=Groups,dc=example,dc=com"],
+                  "role.name.ldap.attribute": ["cn"],
+                  "role.object.classes": ["groupOfNames"],
+                  "membership.ldap.attribute": ["member"],
+                  "membership.attribute.type": ["DN"],
+                  "membership.user.ldap.attribute": ["uid"],
+                  "user.roles.retrieve.strategy": ["LOAD_ROLES_BY_MEMBER_ATTRIBUTE"],
+                  "roles.ldap.filter": ["(|(cn=user)(cn=prothetic_user))"],
+                  "use.realm.roles.mapping": ["true"],
+                  "mode": ["READ_ONLY"]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     "clients": [
       {
         "clientId": "reports-frontend",
