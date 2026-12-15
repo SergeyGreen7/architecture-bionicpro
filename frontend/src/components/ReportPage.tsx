@@ -1,28 +1,58 @@
-import React, { useState } from 'react';
-import { useKeycloak } from '@react-keycloak/web';
+import React, { useEffect, useState } from 'react';
 
 const ReportPage: React.FC = () => {
-  const { keycloak, initialized } = useKeycloak();
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const downloadReport = async () => {
-    if (!keycloak?.token) {
-      setError('Not authenticated');
-      return;
-    }
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/auth/session', { credentials: 'same-origin', signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Could not check the session');
+        }
+        const session = await response.json();
+        setAuthenticated(session.authenticated === true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError('Could not check the session');
+          setAuthenticated(false);
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
+  const downloadReport = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await fetch(`${process.env.REACT_APP_API_URL}/reports`, {
-        headers: {
-          'Authorization': `Bearer ${keycloak.token}`
-        }
+      const response = await fetch('/api/reports', {
+        method: 'POST',
+        credentials: 'same-origin',
       });
+      if (response.status === 401 || response.status === 503) {
+        setAuthenticated(false);
+        setError('Sign in again to continue');
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(response.status === 403
+          ? 'You do not have access to this report'
+          : 'Could not download the report');
+      }
 
-      
+      const report = await response.blob();
+      const url = URL.createObjectURL(report);
+      const link = document.createElement('a');
+      link.href = url;
+      const extension = report.type.includes('pdf') ? '.pdf' :
+        report.type.includes('json') ? '.json' : '';
+      link.download = `report${extension}`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -30,19 +60,20 @@ const ReportPage: React.FC = () => {
     }
   };
 
-  if (!initialized) {
+  if (authenticated === null) {
     return <div>Loading...</div>;
   }
 
-  if (!keycloak.authenticated) {
+  if (!authenticated) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
-        <button
-          onClick={() => keycloak.login()}
+        {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
+        <a
+          href="/auth/login"
           className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
         >
           Login
-        </button>
+        </a>
       </div>
     );
   }

@@ -1,6 +1,9 @@
 {
     "realm": "reports-realm",
     "enabled": true,
+    "accessTokenLifespan": 120,
+    "revokeRefreshToken": true,
+    "refreshTokenMaxReuse": 0,
     "roles": {
       "realm": [
         {
@@ -112,7 +115,7 @@
     "clients": [
       {
         "clientId": "reports-frontend",
-        "enabled": true,
+        "enabled": false,
         "publicClient": true,
         "redirectUris": ["http://localhost:3000/*"],
         "webOrigins": ["http://localhost:3000"],
@@ -121,6 +124,23 @@
         "directAccessGrantsEnabled": false,
         "attributes": {
           "pkce.code.challenge.method": "S256"
+        }
+      },
+      {
+        "clientId": "bionicpro-auth",
+        "enabled": true,
+        "protocol": "openid-connect",
+        "publicClient": false,
+        "clientAuthenticatorType": "client-secret",
+        "secret": "${BIONICPRO_AUTH_CLIENT_SECRET}",
+        "redirectUris": ["${BIONICPRO_AUTH_PUBLIC_ORIGIN}/auth/callback"],
+        "standardFlowEnabled": true,
+        "implicitFlowEnabled": false,
+        "directAccessGrantsEnabled": false,
+        "serviceAccountsEnabled": false,
+        "attributes": {
+          "pkce.code.challenge.method": "S256",
+          "use.refresh.tokens": "true"
         }
       },
       {
