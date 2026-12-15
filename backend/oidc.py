@@ -91,3 +91,19 @@ class Keycloak:
         if not isinstance(token, dict):
             raise IdentityUnavailable
         return token
+
+    def validate_access_token(self, access_token):
+        try:
+            key = self.keys.get_signing_key_from_jwt(access_token)
+            claims = jwt.decode(
+                access_token,
+                key.key,
+                algorithms=["RS256"],
+                issuer=self.issuer,
+                options={"verify_aud": False, "require": ["exp", "iat", "sub"]},
+            )
+        except jwt.PyJWKClientConnectionError as exc:
+            raise IdentityUnavailable from exc
+        except jwt.PyJWTError as exc:
+            raise TokenRejected from exc
+        return claims

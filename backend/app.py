@@ -98,6 +98,27 @@ def create_app():
         set_session_cookie(response, session_id, session.expires_at)
         return response
 
+    @app.get("/reports")
+    def internal_reports():
+        authorization = request.headers.get("Authorization", "")
+        if not authorization.startswith("Bearer "):
+            return jsonify(error="Missing bearer token"), 401
+        try:
+            claims = keycloak.validate_access_token(authorization.removeprefix("Bearer ").strip())
+        except (TokenRejected, IdentityUnavailable):
+            return jsonify(error="Invalid bearer token"), 401
+
+        realm_roles = claims.get("realm_access", {}).get("roles", [])
+        if "prothetic_user" not in realm_roles:
+            return jsonify(error="You do not have access to this report"), 403
+
+        preferred_username = claims.get("preferred_username", "unknown")
+        return jsonify(
+            username=preferred_username,
+            report="BionicPRO usage report",
+            status="available",
+        )
+
     return app
 
 
