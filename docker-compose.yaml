@@ -32,11 +32,11 @@ services:
       POSTGRES_USER: keycloak_user
       POSTGRES_PASSWORD: keycloak_password
     volumes:
-      - ./postgres-keycloak-data:/var/lib/postgresql/data
+      - keycloak_db_26:/var/lib/postgresql/data
     ports:
       - "5433:5432"
   keycloak:
-    image: quay.io/keycloak/keycloak:21.1
+    image: quay.io/keycloak/keycloak:26.0.0
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
@@ -48,10 +48,14 @@ services:
       BIONICPRO_AUTH_CLIENT_SECRET: ${BIONICPRO_AUTH_CLIENT_SECRET:?Set BIONICPRO_AUTH_CLIENT_SECRET in .env or in the shell}
       BIONICPRO_AUTH_PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
       LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
+      YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+      YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+      KC_LOG_LEVEL: info,org.keycloak.broker:debug,org.keycloak.services:debug
     command: 
       - start-dev
       - --import-realm
     volumes:
+      - ./keycloak/providers:/opt/keycloak/providers:ro
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     ports:
       - "127.0.0.1:8080:8080"
@@ -71,10 +75,15 @@ services:
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
       REPORTS_API_URL: ${REPORTS_API_URL:-http://localhost:8001}
+      PERSISTENT_SQLITE_PATH: ${PERSISTENT_SQLITE_PATH:-/data/db.sqlite}
+      PROFILE_DB_PATH: /app/data/bionicpro-profiles.sqlite3
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - keycloak
+    volumes:
+      - profile_data:/app/data
+
   frontend:
     build:
       context: ./frontend
@@ -91,3 +100,5 @@ networks:
 volumes:
   ldap_data:
   ldap_config:
+  profile_data:
+  keycloak_db_26:

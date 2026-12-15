@@ -1,11 +1,14 @@
 import os
 import secrets
+import sqlite3
+from dataclasses import replace
 from time import monotonic
 
 import requests
 from flask import Flask, Response, jsonify, redirect, request
 
 from oidc import IdentityUnavailable, Keycloak, TokenRejected
+from profiles import ProfileStore, fetch_yandex_profile
 from sessions import LOGIN_TTL, SESSION_TTL, SessionStore
 
 
@@ -28,6 +31,9 @@ def create_app():
     )
     reports_url = os.environ.get("REPORTS_API_URL", "http://localhost:8000").rstrip("/")
     store = SessionStore()
+    profile_store = ProfileStore(
+        os.environ.get("PROFILE_DB_PATH", "/app/data/bionicpro-profiles.sqlite3")
+    )
 
     @app.after_request
     def secure_response(response):
@@ -54,8 +60,10 @@ def create_app():
             return login_failure()
         try:
             requested_at = monotonic()
-            tokens = keycloak.exchange(code, pending)
-            session = store.from_tokens(tokens, requested_at, monotonic() + SESSION_TTL)
+            tokens, claims = keycloak.exchange(code, pending)
+            consent = "pending" if claims.get("identity_provider") == "yandex" else None
+            session = store.from_tokens(tokens, requested_at, monotonic() + SESSION_TTL,
+                                        claims["sub"], consent)
         except TokenRejected:
             return login_failure()
         except (IdentityUnavailable, ValueError):
@@ -69,32 +77,72 @@ def create_app():
 
     @app.get("/auth/session")
     def session_status():
-        return jsonify(authenticated=store.has(request.cookies.get(SESSION_COOKIE)))
+        session = store.get(request.cookies.get(SESSION_COOKIE))
+        return jsonify(authenticated=session is not None,
+                       profile_consent=session.profile_consent if session else None)
+
+    @app.get("/auth/profile")
+    def profile_status():
+        session = store.get(request.cookies.get(SESSION_COOKIE))
+        if session is None:
+            return jsonify(error="Sign in again"), 401
+        if session.profile_consent != "accepted":
+            return jsonify(error="Profile access not granted"), 403
+        return jsonify(profile=profile_store.get(session.subject))
+
+    @app.post("/auth/profile/consent")
+    def profile_consent():
+        decision = request.get_json(silent=True)
+        if not isinstance(decision, dict) or type(decision.get("allow")) is not bool:
+            return jsonify(error="Choose whether to allow profile access"), 400
+        session, error = take_session()
+        if error:
+            return error
+        if session.profile_consent != "pending":
+            return finish_request(session, jsonify(error="No pending consent request"), 403)
+        if decision["allow"]:
+            try:
+                token = keycloak.yandex_token(session.access_token)
+                profile = fetch_yandex_profile(token)
+                profile_store.save(session.subject, profile)
+            except (IdentityUnavailable, sqlite3.Error):
+                return finish_request(session, jsonify(error="Could not save your Yandex profile"), 502)
+        consent = "accepted" if decision["allow"] else "declined"
+        return finish_request(replace(session, profile_consent=consent),
+                              jsonify(profile_consent=consent))
 
     @app.post("/api/reports")
     def reports():
+        session, error = take_session()
+        if error:
+            return error
+        return finish_request(session, fetch_report(reports_url, session.access_token))
+
+    def take_session():
         if request.headers.get("Origin") != public_origin:
-            return jsonify(error="Invalid request origin"), 403
+            return None, (jsonify(error="Invalid request origin"), 403)
         session = store.take(request.cookies.get(SESSION_COOKIE))
         if session is None:
             # A request with an old ID must not clear a newer cookie in the browser.
-            return jsonify(error="Sign in again"), 401
-
+            return None, (jsonify(error="Sign in again"), 401)
         if session.access_expires_at <= monotonic():
             try:
                 requested_at = monotonic()
                 tokens = keycloak.refresh(store.decrypt_refresh(session))
-                session = store.from_tokens(tokens, requested_at, session.expires_at)
+                session = store.from_tokens(tokens, requested_at, session.expires_at,
+                                            session.subject, session.profile_consent)
             except TokenRejected:
-                return jsonify(error="Session expired. Sign in again"), 401
+                return None, (jsonify(error="Session expired. Sign in again"), 401)
             except (IdentityUnavailable, ValueError):
-                return jsonify(error="Session could not be refreshed. Sign in again"), 503
+                return None, (jsonify(error="Session could not be refreshed. Sign in again"), 503)
+        return session, None
 
+    def finish_request(session, response, status=None):
         session_id = store.save(session)
         if session_id is None:
             return jsonify(error="Session expired. Sign in again"), 401
-
-        response = fetch_report(reports_url, session.access_token)
+        if status is not None:
+            response.status_code = status
         set_session_cookie(response, session_id, session.expires_at)
         return response
 

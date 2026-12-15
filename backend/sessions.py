@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
+from typing import Literal
 
 from cryptography.fernet import Fernet
 
@@ -18,8 +19,13 @@ class Login:
     expires_at: float
 
 
+ProfileConsent = Literal["pending", "accepted", "declined"]
+
+
 @dataclass(frozen=True)
 class Session:
+    subject: str
+    profile_consent: ProfileConsent | None
     access_token: str
     encrypted_refresh_token: bytes
     access_expires_at: float
@@ -65,18 +71,18 @@ class SessionStore:
             self._sessions[session_id] = session
             return session_id
 
-    def has(self, session_id):
-        with self._lock:
-            self._prune(monotonic())
-            return session_id in self._sessions
-
     def take(self, session_id):
         # A session ID can be used by only one protected request, even during refresh.
         with self._lock:
             self._prune(monotonic())
             return self._sessions.pop(session_id, None)
 
-    def from_tokens(self, tokens, requested_at, expires_at):
+    def get(self, session_id):
+        with self._lock:
+            self._prune(monotonic())
+            return self._sessions.get(session_id)
+
+    def from_tokens(self, tokens, requested_at, expires_at, subject, profile_consent):
         access_token = tokens.get("access_token")
         refresh_token = tokens.get("refresh_token")
         lifetime = tokens.get("expires_in")
@@ -84,7 +90,7 @@ class SessionStore:
                 or not isinstance(refresh_token, str) or not refresh_token
                 or type(lifetime) is not int or lifetime <= 0):
             raise ValueError("Invalid token response")
-        return Session(access_token, self._cipher.encrypt(refresh_token.encode()),
+        return Session(subject, profile_consent, access_token, self._cipher.encrypt(refresh_token.encode()),
                        requested_at + min(lifetime, 120), expires_at)
 
     def decrypt_refresh(self, session):

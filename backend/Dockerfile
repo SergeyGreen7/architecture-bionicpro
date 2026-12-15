@@ -3,7 +3,9 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py oidc.py sessions.py ./
+COPY app.py oidc.py profiles.py sessions.py ./
+
+RUN mkdir -p /app/data && chown 10001:0 /app/data && chmod 0775 /app/data
 
 USER 10001
 EXPOSE 8001

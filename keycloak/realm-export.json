@@ -227,7 +227,24 @@
         "implicitFlowEnabled": false,
         "directAccessGrantsEnabled": false,
         "serviceAccountsEnabled": false,
+        "protocolMappers": [
+          {
+            "name": "Login provider",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-usersessionmodel-note-mapper",
+            "config": {
+              "user.session.note": "identity_provider",
+              "claim.name": "identity_provider",
+              "jsonType.label": "String",
+              "id.token.claim": "true",
+              "access.token.claim": "false",
+              "userinfo.token.claim": "false"
+            }
+          }
+        ],
         "attributes": {
+          "external.token.enabled": "true",
+          "external.token.idp": "yandex",
           "pkce.code.challenge.method": "S256",
           "use.refresh.tokens": "true"
         }
@@ -255,6 +272,34 @@
         "defaultAction": true,
         "priority": 10,
         "config": {}
+      }
+    ],
+    "identityProviders": [
+      {
+        "alias": "yandex",
+        "displayName": "Яндекс ID",
+        "providerId": "oauth2",
+        "enabled": true,
+        "storeToken": false,
+        "firstBrokerLoginFlowAlias": "first broker login",
+        "config": {
+          "clientId": "${YANDEX_CLIENT_ID}",
+          "clientSecret": "${YANDEX_CLIENT_SECRET}",
+          "authorizationUrl": "https://oauth.yandex.ru/authorize",
+          "tokenUrl": "https://oauth.yandex.ru/token",
+          "userInfoUrl": "https://login.yandex.ru/info?format=json",
+          "clientAuthMethod": "client_secret_basic",
+          "defaultScope": "${YANDEX_SCOPE}",
+          "pkceEnabled": "true",
+          "pkceMethod": "S256",
+          "storeTokenInSession": "true",
+          "userIDClaim": "id",
+          "userNameClaim": "login",
+          "emailClaim": "default_email",
+          "givenNameClaim": "first_name",
+          "familyNameClaim": "last_name",
+          "fullNameClaim": "real_name"
+        }
       }
     ]
   }

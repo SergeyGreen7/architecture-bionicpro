@@ -20,6 +20,7 @@ class Keycloak:
         self.issuer = public_realm_url
         self.public_endpoint = f"{public_realm_url}/protocol/openid-connect"
         self.internal_endpoint = f"{internal_realm_url}/protocol/openid-connect"
+        self.yandex_broker_url = f"{internal_realm_url}/broker/yandex/token"
         self.client_id = client_id
         self.secret = secret
         self.callback_url = callback_url
@@ -67,7 +68,23 @@ class Keycloak:
                 or not isinstance(nonce, str)
                 or not secrets.compare_digest(nonce.encode(), login.nonce.encode())):
             raise TokenRejected
-        return tokens
+        return tokens, claims
+
+    def yandex_token(self, access_token):
+        # Identity Brokering API v2 authenticates this client and the user session.
+        try:
+            response = requests.post(
+                self.yandex_broker_url, data={"token": access_token},
+                auth=(self.client_id, self.secret), timeout=5, allow_redirects=False,
+            )
+            if response.status_code != 200:
+                raise IdentityUnavailable
+            token = response.json().get("access_token")
+        except (requests.RequestException, ValueError, AttributeError) as exc:
+            raise IdentityUnavailable from exc
+        if not isinstance(token, str) or not token:
+            raise IdentityUnavailable
+        return token
 
     def refresh(self, refresh_token):
         return self._request_tokens({
