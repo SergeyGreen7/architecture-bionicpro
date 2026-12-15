@@ -1,0 +1,181 @@
+<mxfile host="Electron">
+  <diagram name="Подготовка и получение отчётов" id="report-flow">
+    <mxGraphModel dx="1849" dy="1327" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1840" pageHeight="1200" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="batch" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;fillColor=#EFF9F6;strokeColor=#C6E5DE;strokeWidth=1.4;rounded=1;arcSize=4;" value="" vertex="1">
+          <mxGeometry height="506" width="1744" x="48" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="online" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;fillColor=#F1F6FC;strokeColor=#CBDDF3;strokeWidth=1.4;rounded=1;arcSize=4;" value="" vertex="1">
+          <mxGeometry height="341" width="1744" x="48" y="729" as="geometry" />
+        </mxCell>
+        <mxCell id="batch-title" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;text;strokeColor=none;fillColor=none;align=left;spacing=0;" value="&lt;span style=&quot;font-family:Arial;font-size:22px;color:#00645B;font-weight:700;&quot;&gt;01    Подготовка данных&lt;/span&gt;" vertex="1">
+          <mxGeometry height="33" width="1130" x="78" y="192" as="geometry" />
+        </mxCell>
+        <mxCell id="online-title" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;text;strokeColor=none;fillColor=none;align=left;spacing=0;" value="&lt;span style=&quot;font-family:Arial;font-size:22px;color:#164F9E;font-weight:700;&quot;&gt;02    Получение отчёта&lt;/span&gt;" vertex="1">
+          <mxGeometry height="33" width="1130" x="78" y="744" as="geometry" />
+        </mxCell>
+        <mxCell id="read-access" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;text;strokeColor=none;fillColor=none;align=right;spacing=0;" value="&lt;span style=&quot;font-family:Arial;font-size:16px;color:#164F9E;&quot;&gt;Запрос отчёта не запускает DAG&lt;/span&gt;" vertex="1">
+          <mxGeometry height="28" width="607" x="685" y="746" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-boundary" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;fillColor=#FFFFFF;strokeColor=#00776D;strokeWidth=1.4;rounded=1;arcSize=3;dashed=1;dashPattern=6 4;" value="" vertex="1">
+          <mxGeometry height="390" width="902" x="436" y="254" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-head" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;text;strokeColor=none;fillColor=none;align=left;spacing=0;" value="&lt;span style=&quot;font-family:Arial;font-size:21px;color:#00645B;font-weight:700;&quot;&gt;Apache Airflow   /   DAG prosthesis_daily&lt;/span&gt;" vertex="1">
+          <mxGeometry height="40" width="842" x="463" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="dag-line" connectable="0" parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;fillColor=#C6E5DE;strokeColor=none;strokeWidth=1.4;rounded=0;arcSize=0;" value="" vertex="1">
+          <mxGeometry height="1" width="842" x="464" y="321" as="geometry" />
+        </mxCell>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:21px;color:#FFFFFF;font-weight:700;&quot;&gt;База телеметрии&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;PostgreSQL  ·  OLTP&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;API записывает данные&lt;br&gt;датчиков протеза&lt;/span&gt;&lt;/div&gt;" c4Name="База телеметрии" c4Type="Container" c4Technology="PostgreSQL  ·  OLTP" c4Description="API записывает данные датчиков протеза" id="db">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;shape=cylinder3;size=17;boundedLbl=1;backgroundOutline=1;fillColor=#133E69;strokeColor=#133E69;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="146" width="294" x="79" y="336" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:21px;color:#FFFFFF;font-weight:700;&quot;&gt;CRM&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;Битрикс24  ·  REST API&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;Хранит историю выдачи&lt;br&gt;протезов пользователям&lt;/span&gt;&lt;/div&gt;" c4Name="CRM" c4Type="Container" c4Technology="Битрикс24  ·  REST API" c4Description="Хранит историю выдачи протезов пользователям" id="crm">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#133E69;strokeColor=#133E69;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="125" width="294" x="79" y="497.5" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:18px;color:#FFFFFF;font-weight:700;&quot;&gt;Чтение событий&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;SQL  ·  только чтение&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#FFFFFF;&quot;&gt;Время, тип события&lt;br&gt;и ID протеза&lt;/span&gt;&lt;/div&gt;" c4Name="Чтение событий" c4Type="Container" c4Technology="SQL  ·  только чтение" c4Description="Время, тип события и ID протеза" id="sensor-read">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#00776D;strokeColor=#00776D;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="120" width="238" x="462" y="349" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:18px;color:#FFFFFF;font-weight:700;&quot;&gt;История владения&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;REST  ·  только чтение&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#FFFFFF;&quot;&gt;ID протеза, владелец&lt;br&gt;и сроки владения&lt;/span&gt;&lt;/div&gt;" c4Name="История владения" c4Type="Container" c4Technology="REST  ·  только чтение" c4Description="ID протеза, владелец и сроки владения" id="owner-read">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#00776D;strokeColor=#00776D;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="120" width="238" x="462" y="500" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:19px;color:#FFFFFF;font-weight:700;&quot;&gt;Объединение&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;JOIN  ·  prosthesis_id&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#FFFFFF;&quot;&gt;Удаляет дубли событий.&lt;br&gt;Находит владельца&lt;br&gt;каждого протеза на&lt;br&gt;момент измерения.&lt;/span&gt;&lt;/div&gt;" c4Name="Объединение" c4Type="Container" c4Technology="JOIN  ·  prosthesis_id" c4Description="Удаляет дубли событий. Находит владельца каждого протеза на момент измерения." id="join">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#00776D;strokeColor=#00776D;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="196" width="242" x="762" y="386" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:19px;color:#FFFFFF;font-weight:700;&quot;&gt;Расчёт и загрузка&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;GROUP BY  ·  сутки&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#FFFFFF;&quot;&gt;Считает движения и ошибки&lt;br&gt;по владельцу и протезу.&lt;br&gt;Проверяет и публикует&lt;br&gt;итоги за день.&lt;/span&gt;&lt;/div&gt;" c4Name="Расчёт и загрузка" c4Type="Container" c4Technology="GROUP BY  ·  сутки" c4Description="Считает движения и ошибки по владельцу и протезу. Проверяет и публикует итоги за день." id="publish">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#00776D;strokeColor=#00776D;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="196" width="244" x="1066" y="386" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:23px;color:#FFFFFF;font-weight:700;&quot;&gt;Витрина отчётности&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#E1F1FA;&quot;&gt;ClickHouse  ·  OLAP&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:18px;color:#FFFFFF;&quot;&gt;&lt;br&gt;Одна строка на владельца,&lt;br&gt;протез и день&lt;/span&gt;&lt;/div&gt;" c4Name="Витрина отчётности" c4Type="Container" c4Technology="ClickHouse  ·  OLAP" c4Description="Одна строка на владельца, протез и день" id="mart">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;shape=cylinder3;size=17;boundedLbl=1;backgroundOutline=1;fillColor=#00776D;strokeColor=#00776D;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="216" width="354" x="1395" y="376" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="extract-db" edge="1" parent="1" source="db" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="sensor-read">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="extract-crm" edge="1" parent="1" source="crm" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="owner-read">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="to-join-1" edge="1" parent="1" source="sensor-read" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.28;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="join">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="731" y="409" />
+              <mxPoint x="731" y="440.88" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="to-join-2" edge="1" parent="1" source="owner-read" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.72;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="join">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="731" y="560" />
+              <mxPoint x="731" y="527.12" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rollup" edge="1" parent="1" source="join" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="publish">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="load-mart" edge="1" parent="1" source="publish" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="mart">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:21px;color:#FFFFFF;font-weight:700;&quot;&gt;Приложение пилота&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;Android  ·  iOS  ·  веб&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;Пилот выбирает период&lt;br&gt;и скачивает отчёт&lt;/span&gt;&lt;/div&gt;" c4Name="Приложение" c4Type="Container" c4Technology="Android  ·  iOS  ·  веб" c4Description="Выбирает период и скачивает отчёт" id="app">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#164F9E;strokeColor=#164F9E;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="178" width="318" x="87" y="821" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:22px;color:#FFFFFF;font-weight:700;&quot;&gt;Auth BFF&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;bionicpro-auth  ·  Flask&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;Проверяет сессию.&lt;br&gt;Получает и обновляет&lt;br&gt;токен Keycloak&lt;/span&gt;&lt;/div&gt;" c4Name="Auth BFF" c4Type="Container" c4Technology="bionicpro-auth  ·  Flask" c4Description="Проверяет сессию. Получает и обновляет токен Keycloak" id="bff">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#164F9E;strokeColor=#164F9E;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="178" width="298" x="539" y="821" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:24px;color:#FFFFFF;font-weight:700;&quot;&gt;API&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;Исходный бэкенд BionicPRO&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;Проверяет JWT и роль.&lt;br&gt;Передаёт запрос&lt;br&gt;в сервис отчётов&lt;/span&gt;&lt;/div&gt;" c4Name="API" c4Type="Container" c4Technology="Исходный бэкенд BionicPRO" c4Description="Проверяет JWT и роль. Передаёт запрос в сервис отчётов" id="api">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#185ABD;strokeColor=#185ABD;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="178" width="300" x="970" y="821" as="geometry" />
+          </mxCell>
+        </object>
+        <object label="&lt;div style=&quot;line-height:1.14;margin-top:0px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:22px;color:#FFFFFF;font-weight:700;&quot;&gt;Сервис отчётов&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.2;margin-top:5px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:14px;color:#E1F1FA;&quot;&gt;Отдельный сервис  ·  REST&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;line-height:1.24;margin-top:12px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:17px;color:#FFFFFF;&quot;&gt;Проверяет токен и права.&lt;br&gt;Читает строки владельца&lt;br&gt;и формирует файл отчёта&lt;/span&gt;&lt;/div&gt;" c4Name="Сервис отчётов" c4Type="Container" c4Technology="Отдельный сервис  ·  REST" c4Description="Проверяет токен и права. Читает строки владельца и формирует файл отчёта" id="report">
+          <mxCell parent="1" style="html=1;whiteSpace=wrap;fontFamily=Arial;fontColor=#102E4B;fontSize=16;align=center;verticalAlign=middle;spacing=0;rounded=1;arcSize=9;fillColor=#185ABD;strokeColor=#185ABD;strokeWidth=1.8;metaEdit=1;spacingLeft=6;spacingRight=6;" vertex="1">
+            <mxGeometry height="178" width="340" x="1402" y="821" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="request-client" edge="1" parent="1" source="app" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.29;entryX=0;entryY=0.29;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.6;endArrow=block;endFill=1;endSize=9;startSize=9;" target="bff">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="request-client-label" connectable="0" parent="request-client" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;font-weight:700;&quot;&gt;POST&lt;br&gt;/api/reports&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-28" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="response-client" edge="1" parent="1" source="bff" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=0;exitY=0.74;entryX=1;entryY=0.74;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.1;endArrow=block;endFill=1;endSize=9;startSize=9;dashed=1;dashPattern=5 4;" target="app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="response-client-label" connectable="0" parent="response-client" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;&quot;&gt;Файл&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="19" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="request-server" edge="1" parent="1" source="bff" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.29;entryX=0;entryY=0.29;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.6;endArrow=block;endFill=1;endSize=9;startSize=9;" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="request-server-label" connectable="0" parent="request-server" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;font-weight:700;&quot;&gt;GET /reports&lt;br&gt;+ JWT&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-28" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="response-server" edge="1" parent="1" source="api" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=0;exitY=0.74;entryX=1;entryY=0.74;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.1;endArrow=block;endFill=1;endSize=9;startSize=9;dashed=1;dashPattern=5 4;" target="bff">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="response-server-label" connectable="0" parent="response-server" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;&quot;&gt;Файл&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="19" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="request-internal" edge="1" parent="1" source="api" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=1;exitY=0.29;entryX=0;entryY=0.29;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.6;endArrow=block;endFill=1;endSize=9;startSize=9;" target="report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="request-internal-label" connectable="0" parent="request-internal" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;font-weight:700;&quot;&gt;GET /reports&lt;br&gt;+ JWT&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-28" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="response-internal" edge="1" parent="1" source="report" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=0;exitY=0.74;entryX=1;entryY=0.74;exitPerimeter=0;entryPerimeter=0;strokeColor=#185ABD;strokeWidth=2.1;endArrow=block;endFill=1;endSize=9;startSize=9;dashed=1;dashPattern=5 4;" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="response-internal-label" connectable="0" parent="response-internal" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#F1F6FC;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:15px;color:#185ABD;&quot;&gt;Файл&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="19" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sql" edge="1" parent="1" source="report" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=0.216;exitY=0;entryX=0.2272;entryY=1;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.7;endArrow=block;endFill=1;endSize=9;startSize=9;" target="mart">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sql-label" connectable="0" parent="sql" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#FFFFFF;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#00776D;font-weight:700;&quot;&gt;SELECT по владельцу&lt;br&gt;и периоду&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rows" edge="1" parent="1" source="mart" style="edgeStyle=none;rounded=1;arcSize=9;html=1;exitX=0.76;exitY=1;entryX=0.7707;entryY=0;exitPerimeter=0;entryPerimeter=0;strokeColor=#00776D;strokeWidth=2.2;endArrow=block;endFill=1;endSize=9;startSize=9;dashed=1;dashPattern=5 4;" target="report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rows-label" connectable="0" parent="rows" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=#FFFFFF;fontFamily=Arial;spacing=0;" value="&lt;div style=&quot;line-height:1.16;padding:2px 4px&quot;&gt;&lt;span style=&quot;font-family:Arial;font-size:16px;color:#00776D;&quot;&gt;Дневные&lt;br&gt;показатели&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
