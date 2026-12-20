@@ -269,6 +269,53 @@
         "bearerOnly": true
       }
     ],
+    "browserFlow": "bionicpro-browser",
+    "authenticationFlows": [
+      {
+        "alias": "bionicpro-browser",
+        "description": "BionicPRO browser login with SSO, identity brokering and mandatory password MFA",
+        "providerId": "basic-flow",
+        "topLevel": true,
+        "builtIn": false,
+        "authenticationExecutions": [
+          {
+            "authenticator": "auth-cookie",
+            "requirement": "ALTERNATIVE",
+            "priority": 10
+          },
+          {
+            "authenticator": "identity-provider-redirector",
+            "requirement": "ALTERNATIVE",
+            "priority": 20
+          },
+          {
+            "flowAlias": "bionicpro-password-otp",
+            "authenticatorFlow": true,
+            "requirement": "ALTERNATIVE",
+            "priority": 30
+          }
+        ]
+      },
+      {
+        "alias": "bionicpro-password-otp",
+        "description": "Require an authenticator app for local and LDAP password logins",
+        "providerId": "basic-flow",
+        "topLevel": false,
+        "builtIn": false,
+        "authenticationExecutions": [
+          {
+            "authenticator": "auth-username-password-form",
+            "requirement": "REQUIRED",
+            "priority": 10
+          },
+          {
+            "authenticator": "auth-otp-form",
+            "requirement": "REQUIRED",
+            "priority": 20
+          }
+        ]
+      }
+    ],
     "otpPolicyType": "totp",
     "otpPolicyAlgorithm": "HmacSHA1",
     "otpPolicyDigits": 6,
