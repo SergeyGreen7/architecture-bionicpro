@@ -1,0 +1,78 @@
+name: bionicpro-dag
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: local-airflow
+      TZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./demo/telemetry.sql:/docker-entrypoint-initdb.d/telemetry.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "airflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  crm:
+    image: apache/airflow:3.2.2-python3.12
+    entrypoint: ["python", "/demo/crm.py"]
+    volumes:
+      - ./demo/crm.py:/demo/crm.py:ro
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_PASSWORD: local-clickhouse
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM mart.prosthesis_daily LIMIT 0'"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  airflow:
+    image: apache/airflow:3.2.2-python3.12
+    command: standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      crm:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      PYTHONPATH: /opt/airflow/dags
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:local-airflow@postgres/airflow
+      TELEMETRY_DSN: ${TELEMETRY_DSN:-postgresql://telemetry_reader:local-reader@postgres/telemetry}
+      BITRIX_URL: ${BITRIX_URL:-http://crm:8000/rest/crm.item.list.json}
+      BITRIX_ENTITY_TYPE_ID: ${BITRIX_ENTITY_TYPE_ID:-150}
+      BITRIX_DEVICE_FIELD: ${BITRIX_DEVICE_FIELD:-ufCrmProsthesisId}
+      BITRIX_OWNER_FIELD: ${BITRIX_OWNER_FIELD:-ufCrmOwnerId}
+      BITRIX_FROM_FIELD: ${BITRIX_FROM_FIELD:-ufCrmValidFrom}
+      BITRIX_TO_FIELD: ${BITRIX_TO_FIELD:-ufCrmValidTo}
+      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-http://clickhouse:8123}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-clickhouse}
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./tests:/opt/airflow/tests:ro
+      - airflow-logs:/opt/airflow/logs
+
+volumes:
+  postgres-data:
+  clickhouse-data:
+  airflow-logs:
