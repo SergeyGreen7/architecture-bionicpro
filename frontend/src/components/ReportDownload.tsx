@@ -50,7 +50,23 @@ export default function ReportDownload({ onSessionExpired }: Props) {
         return;
       }
 
-      const report = await response.json();
+      const { url } = await response.json();
+      const linkUrl = new URL(url, window.location.origin);
+      if (linkUrl.origin !== window.location.origin || !linkUrl.pathname.startsWith('/cdn/reports/')) {
+        throw new Error('Unexpected report URL');
+      }
+      const downloadResponse = await fetch(linkUrl.href, {
+        credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+      });
+      if (downloadResponse.status === 401) {
+        onSessionExpired();
+        return;
+      }
+      if (!downloadResponse.ok) {
+        setError('The report is unavailable or has changed. Request it again.');
+        return;
+      }
+      const report = await downloadResponse.json();
       if (!Array.isArray(report.rows)) {
         setError('The report could not be read. Try again.');
         return;

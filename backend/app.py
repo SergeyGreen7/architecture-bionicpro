@@ -144,6 +144,35 @@ def create_app():
             return finish_request(session, jsonify(error="Only start and end are allowed"), 400)
         return finish_request(session, fetch_report(reports_url, session.access_token, request.args))
 
+    @app.get("/internal/report-access")
+    def report_access():
+        # Nginx calls this for every download, including cache hits. Browser
+        # sessions take precedence over a caller-supplied Authorization header.
+        session_id = request.cookies.get(SESSION_COOKIE)
+        if session_id is not None:
+            session = store.get(session_id)
+            if session is None:
+                return Response(status=401)
+            authorization = "Bearer " + session.access_token
+        else:
+            authorization = request.headers.get("Authorization")
+            if not authorization:
+                return Response(status=401)
+        try:
+            check = requests.get(
+                f"{reports_url}/reports/authorize", timeout=5, allow_redirects=False,
+                headers={"Authorization": authorization,
+                         "X-Report-URI": request.headers.get("X-Report-URI", "")},
+            )
+        except requests.RequestException:
+            return Response(status=503)
+        if check.status_code in (401, 403):
+            return Response(status=check.status_code)
+        uri = check.headers.get("X-Object-URI", "")
+        if check.status_code != 204 or not uri.startswith("/bionicpro/reports/"):
+            return Response(status=503)
+        return Response(status=204, headers={"X-Object-URI": uri})
+
     def take_session():
         if request.headers.get("Origin") != public_origin:
             return None, (jsonify(error="Invalid request origin"), 403)
@@ -151,7 +180,8 @@ def create_app():
         if session is None:
             # A request with an old ID must not clear a newer cookie in the browser.
             return None, (jsonify(error="Sign in again"), 401)
-        if session.access_expires_at <= monotonic():
+        # Allow enough time for the subsequent CDN authorization subrequest.
+        if session.access_expires_at <= monotonic() + 15:
             try:
                 requested_at = monotonic()
                 tokens = keycloak.refresh(store.decrypt_refresh(session))
@@ -205,6 +235,7 @@ def fetch_report(reports_url, access_token, filters):
         return Response("Report unavailable for this account", status=status)
     if upstream.status_code != 200:
         return Response("Report service unavailable", status=502)
-    content_type = upstream.headers.get("Content-Type", "application/octet-stream")
-    return Response(upstream.content, content_type=content_type,
-                    headers={"Content-Disposition": "attachment"})
+    response = Response(upstream.content, mimetype="application/json")
+    if upstream.headers.get("X-Report-Cache") in ("HIT", "MISS"):
+        response.headers["X-Report-Cache"] = upstream.headers["X-Report-Cache"]
+    return response

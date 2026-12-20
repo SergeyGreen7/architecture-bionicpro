@@ -1,11 +1,16 @@
-"""Read-only reports API. Airflow has already computed the daily totals."""
+"""Serve authorized CDN links to reports prepared from Airflow's daily totals."""
 
 import os
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import jwt
 import requests
-from flask import Flask, jsonify, request
+from botocore.exceptions import BotoCoreError, ClientError
+from flask import Flask, Response, g, jsonify, request
+from werkzeug.datastructures import MultiDict
+
+from report_storage import Publishing, ReportStorage, owner_prefix
 
 
 REPORT_SQL = """
@@ -38,6 +43,8 @@ def create_app():
     realm = "/realms/reports-realm"
     issuer = os.getenv("KEYCLOAK_PUBLIC_URL", "http://localhost:8080").rstrip("/") + realm
     internal = os.getenv("KEYCLOAK_INTERNAL_URL", "http://localhost:8080").rstrip("/") + realm
+    storage = ReportStorage()
+    public_origin = os.getenv("PUBLIC_ORIGIN", "http://localhost:3000").rstrip("/")
     keys = jwt.PyJWKClient(f"{internal}/protocol/openid-connect/certs", timeout=3)
     url = os.environ["CLICKHOUSE_URL"]
     auth = (os.environ["CLICKHOUSE_USER"], os.environ["CLICKHOUSE_PASSWORD"])
@@ -50,8 +57,8 @@ def create_app():
             response.headers["WWW-Authenticate"] = "Bearer"
         return response
 
-    @app.get("/reports")
-    def reports():
+    @app.before_request
+    def authenticate():
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
             return jsonify(error="Missing bearer token"), 401
@@ -75,6 +82,18 @@ def create_app():
         if not isinstance(roles, list) or "prothetic_user" not in roles:
             return jsonify(error="You do not have access to this report"), 403
 
+        g.owner = owner
+
+    @app.errorhandler(Publishing)
+    @app.errorhandler(BotoCoreError)
+    @app.errorhandler(ClientError)
+    @app.errorhandler(requests.RequestException)
+    @app.errorhandler(ValueError)
+    def unavailable(error):
+        return jsonify(error="Report data unavailable"), 503
+
+    @app.get("/reports")
+    def reports():
         if request.stream.read(1):
             return jsonify(error="Pass only start and end in the query string"), 400
         try:
@@ -82,27 +101,44 @@ def create_app():
         except (ValueError, OverflowError):
             return jsonify(error="Use only start and end (YYYY-MM-DD), up to 366 completed days"), 400
 
-        try:
-            result = requests.post(
-                url, auth=auth, data=REPORT_SQL,
-                params={"param_owner": owner, "param_start": start, "param_end": end,
-                        "output_format_json_quote_64bit_integers": 0, "wait_end_of_query": 1},
-                timeout=(2, 5), allow_redirects=False,
-            )
-            if result.status_code != 200:
-                return jsonify(error="Report data unavailable"), 503
-            rows = result.json()["data"]
-            if not isinstance(rows, list):
-                raise ValueError
-            # Fail closed if an unexpected result ever crosses the ownership boundary.
-            for row in rows:
-                if not isinstance(row, dict) or row.pop("owner_id", None) != owner:
-                    return jsonify(error="Report data unavailable"), 503
-        except (requests.RequestException, KeyError, TypeError, ValueError):
-            return jsonify(error="Report data unavailable"), 503
-
-        response = jsonify(report="BionicPRO usage report", start=start, end=end, rows=rows)
-        response.headers["Content-Disposition"] = 'attachment; filename="report.json"'
+        key = storage.key(g.owner, start, end)
+        cache = storage.get_or_create(key, lambda: read_report(g.owner, start, end))
+        response = jsonify(url=f"{public_origin}/cdn/{key}", start=start, end=end)
+        response.headers["X-Report-Cache"] = cache
         return response
+
+    @app.get("/reports/authorize")
+    def authorize():
+        # Recheck the JWT, owner and current revision even for a warm CDN entry.
+        path = request.headers.get("X-Report-URI", "")
+        prefix = "/cdn/" + owner_prefix(g.owner)
+        match = re.fullmatch(re.escape(prefix) + r"([0-9-]{10})/([0-9-]{10})/[a-f0-9]{64}\.json", path)
+        if not match:
+            return Response(status=403)
+        try:
+            start, end = report_period(MultiDict({"start": match[1], "end": match[2]}))
+        except (ValueError, OverflowError):
+            return Response(status=403)
+        key = storage.key(g.owner, start, end)
+        if path != f"/cdn/{key}":
+            return Response(status=403)
+        return Response(status=204, headers={"X-Object-URI": storage.origin_uri(key)})
+
+    def read_report(owner, start, end):
+        result = requests.post(
+            url, auth=auth, data=REPORT_SQL,
+            params={"param_owner": owner, "param_start": start, "param_end": end,
+                    "output_format_json_quote_64bit_integers": 0, "wait_end_of_query": 1},
+            timeout=(2, 5), allow_redirects=False,
+        )
+        result.raise_for_status()
+        payload = result.json()
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if result.status_code != 200 or not isinstance(rows, list):
+            raise ValueError("Invalid report data")
+        for row in rows:
+            if not isinstance(row, dict) or row.pop("owner_id", None) != owner:
+                raise ValueError("Unexpected report owner")
+        return {"report": "BionicPRO usage report", "start": start, "end": end, "rows": rows}
 
     return app

@@ -35,6 +35,8 @@ afterEach(() => {
 
 const downloadButton = () => container.querySelector('form:not([action]) button');
 const submit = () => act(async () => { downloadButton().click(); });
+const cdnUrl = window.location.origin + '/cdn/reports/v1/owner/period/revision.json';
+const metadata = { ok: true, json: async () => ({ url: cdnUrl }) };
 
 test('logout submits a separate same-origin form without credentials in the URL', () => {
   const form = container.querySelector('form[action="/auth/logout"]');
@@ -78,10 +80,14 @@ test('sends only the inclusive selection as a half-open date interval and downlo
   expect(end.value).toBe('2025-01-31');
   setDate(start, '2025-01-15');
   setDate(end, '2025-01-15');
-  fetch.mockResolvedValue({ ok: true, json: async () => ({ rows: [{ movement_count: 2 }] }) });
+  fetch.mockResolvedValueOnce(metadata)
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ rows: [{ movement_count: 2 }] }) });
   await submit();
   expect(fetch).toHaveBeenCalledWith('/api/reports?start=2025-01-15&end=2025-01-16', {
     credentials: 'same-origin', method: 'POST',
+  });
+  expect(fetch).toHaveBeenLastCalledWith(cdnUrl, {
+    credentials: 'same-origin', redirect: 'error', cache: 'no-store',
   });
   expect(URL.createObjectURL.mock.calls[0][0].type).toBe('application/json');
   expect(download).toHaveBeenCalledTimes(1);
@@ -102,15 +108,31 @@ test.each([[403, 'permission'], [502, 'unavailable'], [400, 'dates']])(
 
 test('prevents a duplicate request and explains an empty report', async () => {
   let finish;
-  fetch.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  fetch.mockResolvedValueOnce(metadata)
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await submit();
   expect(downloadButton().disabled).toBe(true);
   expect(container.querySelector('header button').disabled).toBe(true);
   await submit();
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
   await act(async () => finish({ ok: true, json: async () => ({ rows: [] }) }));
   expect(container.querySelector('[role=status]').textContent).toContain('No activity');
   expect(download).not.toHaveBeenCalled();
+});
+
+test('rejects links outside the report CDN', async () => {
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ url: 'https://other.test/cdn/reports/x' }) });
+  await submit();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(download).not.toHaveBeenCalled();
+  expect(container.querySelector('[role=alert]')).toBeTruthy();
+});
+
+test('does not download an obsolete or unauthorized CDN entry', async () => {
+  fetch.mockResolvedValueOnce(metadata).mockResolvedValueOnce({ ok: false, status: 403 });
+  await submit();
+  expect(download).not.toHaveBeenCalled();
+  expect(container.querySelector('[role=alert]').textContent).toContain('Request it again');
 });
 
 test('returns to login after the session expires', async () => {

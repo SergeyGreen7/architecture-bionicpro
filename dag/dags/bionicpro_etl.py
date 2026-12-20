@@ -5,9 +5,12 @@ import os
 from contextlib import closing
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import batched
+from uuid import uuid4
 
+import boto3
 import psycopg2
 import requests
+from botocore.config import Config
 
 
 def clickhouse(sql, data=b""):
@@ -152,6 +155,25 @@ def build_mart(crm_count, telemetry_count):
     return events
 
 
+def revision_store():
+    return boto3.client(
+        "s3", endpoint_url="http://minio:9000", region_name="us-east-1",
+        aws_access_key_id="mart-publisher", aws_secret_access_key=os.environ["AIRFLOW_S3_SECRET"],
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
+                      connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2}),
+    )
+
+
+MANIFEST = {"Bucket": "bionicpro", "Key": "mart/revisions.json"}
+
+
+def read_revisions(storage):
+    try:
+        return json.loads(storage.get_object(**MANIFEST)["Body"].read())
+    except storage.exceptions.NoSuchKey:
+        return {}
+
+
 def publish_mart(day, expected_events):
     partition = date.fromisoformat(day).strftime("%Y%m%d")
     checks = clickhouse(f"""
@@ -163,10 +185,19 @@ def publish_mart(day, expected_events):
     if rows != keys or total != expected_events or other_days:
         raise ValueError("Витрина не прошла проверку ключей, даты и числа событий")
 
+    # Единственный писатель (max_active_runs=1). Во время замены раздела
+    # затронутые периоды закрыты для чтения, в том числе из кеша Nginx.
+    # При сбое после ALTER повтор задачи завершит публикацию.
+    storage = revision_store()
+    revisions = read_revisions(storage)
+    revisions[day] = None
+    storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
     if rows:
         clickhouse(f"ALTER TABLE mart.prosthesis_daily REPLACE PARTITION {partition} "
                    "FROM staging.prosthesis_daily")
     else:
         # При пересчёте пустого дня предыдущие итоги должны исчезнуть.
         clickhouse(f"ALTER TABLE mart.prosthesis_daily DROP PARTITION {partition}")
+    revisions[day] = uuid4().hex
+    storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
     return rows

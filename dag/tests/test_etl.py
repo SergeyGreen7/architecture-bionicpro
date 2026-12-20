@@ -52,6 +52,19 @@ class DailyMartTest(unittest.TestCase):
                 "pilot-b\t102\tP-01\t2\t0",
             ])
 
+    def test_publication_versions_change_only_after_validation(self):
+        storage = etl.revision_store()
+        self.publish()
+        first = etl.read_revisions(storage)
+        self.assertTrue(first[DAY])
+        with self.assertRaises(ValueError):
+            etl.publish_mart(DAY, 999)
+        self.assertEqual(etl.read_revisions(storage), first)
+        self.publish()
+        second = etl.read_revisions(storage)
+        self.assertNotEqual(second[DAY], first[DAY])
+        self.assertEqual(dict(first, **{DAY: second[DAY]}), second)
+
     def test_replaced_partition_survives_reload(self):
         self.publish()
         expected = self.results()

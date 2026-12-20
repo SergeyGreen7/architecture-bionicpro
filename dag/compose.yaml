@@ -1,6 +1,36 @@
 name: bionicpro-dag
 
+x-minio: &minio
+  image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+  environment: &minio-admin
+    MINIO_ROOT_USER: bionicpro-admin
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-minio-admin}
+
 services:
+  minio:
+    <<: *minio
+    command: server /data
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  minio-init:
+    <<: *minio
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      <<: *minio-admin
+      REPORTS_S3_SECRET: ${REPORTS_S3_SECRET:-local-reports-storage}
+      AIRFLOW_S3_SECRET: ${AIRFLOW_S3_SECRET:-local-mart-publisher}
+    entrypoint: ["/bin/sh", "/init/setup.sh"]
+    volumes:
+      - ./minio:/init:ro
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -45,6 +75,8 @@ services:
     image: apache/airflow:3.2.2-python3.12
     command: standalone
     depends_on:
+      minio-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       clickhouse:
@@ -72,12 +104,14 @@ services:
       CLICKHOUSE_URL: ${CLICKHOUSE_URL:-http://clickhouse:8123}
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-clickhouse}
+      AIRFLOW_S3_SECRET: ${AIRFLOW_S3_SECRET:-local-mart-publisher}
     volumes:
       - ./dags:/opt/airflow/dags:ro
       - ./tests:/opt/airflow/tests:ro
       - airflow-logs:/opt/airflow/logs
 
 volumes:
+  minio-data:
   postgres-data:
   clickhouse-data:
   airflow-logs:

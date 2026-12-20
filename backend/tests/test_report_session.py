@@ -30,8 +30,8 @@ class ReportSessionTest(unittest.TestCase):
         self.addCleanup(proxy.stop)
         self.get_report = proxy.start()
         self.get_report.return_value.status_code = 200
-        self.get_report.return_value.headers = {"Content-Type": "application/json"}
-        self.get_report.return_value.content = b'{"rows":[]}'
+        self.get_report.return_value.headers = {"X-Report-Cache": "HIT"}
+        self.get_report.return_value.content = b'{"url":"https://app.example.test/cdn/reports/test"}'
 
     def login(self):
         now = monotonic()
@@ -114,8 +114,25 @@ class ReportSessionTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
-        self.assertEqual(response.headers["Content-Disposition"], "attachment")
+        self.assertEqual(response.headers["X-Report-Cache"], "HIT")
+        self.assertEqual(response.json["url"], self.origin + "/cdn/reports/test")
         self.get_report.assert_called_once_with(
             "http://reports-api:8000/reports", params=[("start", "2025-01-15"), ("end", "2025-01-16")],
             headers={"Authorization": "Bearer server-token"}, timeout=10, allow_redirects=False,
         )
+
+    def test_cdn_authorization_uses_current_session_and_fails_closed(self):
+        path = "/internal/report-access"
+        headers = {"X-Report-URI": "/cdn/reports/test"}
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
+        sid = self.login()
+        self.get_report.return_value.status_code = 204
+        self.get_report.return_value.headers = {"X-Object-URI": "/bionicpro/reports/test?private"}
+        result = self.client.get(path, headers={**headers, "Authorization": "Bearer other"})
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(self.get_report.call_args.kwargs["headers"],
+                         {**headers, "Authorization": "Bearer server-token"})
+        self.get_report.return_value.status_code = 403
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 403)
+        self.store.revoke(sid)
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 401)
