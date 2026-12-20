@@ -52,6 +52,15 @@ class DailyMartTest(unittest.TestCase):
                 "pilot-b\t102\tP-01\t2\t0",
             ])
 
+    def test_replaced_partition_survives_reload(self):
+        self.publish()
+        expected = self.results()
+        self.publish()
+        # Повторное чтение частей с диска, как при рестарте ClickHouse.
+        etl.clickhouse("DETACH TABLE mart.prosthesis_daily SYNC")
+        etl.clickhouse("ATTACH TABLE mart.prosthesis_daily")
+        self.assertEqual(self.results(), expected)
+
     def test_invalid_ownership_preserves_previous_results(self):
         self.publish()
         previous = self.results()

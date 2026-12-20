@@ -1,16 +1,19 @@
 """Локальный ответ crm.item.list с двумя страницами истории владения."""
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TRANSFER = "2025-01-15T15:00:00+03:00"
 START = "2024-01-01T00:00:00Z"
+PILOT_A = os.getenv("DEMO_PILOT_A_SUB", "pilot-a")
+PILOT_B = os.getenv("DEMO_PILOT_B_SUB", "pilot-b")
 ITEMS = [
-    dict(id=1, contactId=101, ufCrmProsthesisId="P-01", ufCrmOwnerId="pilot-a",
+    dict(id=1, contactId=101, ufCrmProsthesisId="P-01", ufCrmOwnerId=PILOT_A,
          ufCrmValidFrom=START, ufCrmValidTo=TRANSFER),
-    dict(id=2, contactId=102, ufCrmProsthesisId="P-01", ufCrmOwnerId="pilot-b",
+    dict(id=2, contactId=102, ufCrmProsthesisId="P-01", ufCrmOwnerId=PILOT_B,
          ufCrmValidFrom=TRANSFER, ufCrmValidTo=None),
-    dict(id=3, contactId=101, ufCrmProsthesisId="P-02", ufCrmOwnerId="pilot-a",
+    dict(id=3, contactId=101, ufCrmProsthesisId="P-02", ufCrmOwnerId=PILOT_A,
          ufCrmValidFrom=START, ufCrmValidTo=None),
 ]
 

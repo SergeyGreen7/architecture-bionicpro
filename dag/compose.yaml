@@ -20,16 +20,21 @@ services:
   crm:
     image: apache/airflow:3.2.2-python3.12
     entrypoint: ["python", "/demo/crm.py"]
+    environment:
+      DEMO_PILOT_A_SUB: ${DEMO_PILOT_A_SUB:-pilot-a}
+      DEMO_PILOT_B_SUB: ${DEMO_PILOT_B_SUB:-pilot-b}
     volumes:
       - ./demo/crm.py:/demo/crm.py:ro
 
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:26.8
     environment:
       CLICKHOUSE_PASSWORD: local-clickhouse
+      REPORTS_READER_PASSWORD: ${REPORTS_CLICKHOUSE_PASSWORD:-local-reports-reader}
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./sql/reports-reader.xml:/etc/clickhouse-server/users.d/reports-reader.xml:ro
     healthcheck:
       test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM mart.prosthesis_daily LIMIT 0'"]
       interval: 5s
