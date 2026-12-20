@@ -1,8 +1,9 @@
 """Загрузка и проверка одного отчётного дня. Все границы интервалов в UTC."""
 
+import fcntl
 import json
 import os
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import batched
 from uuid import uuid4
@@ -28,16 +29,16 @@ def clickhouse(sql, data=b""):
     return response.text.strip()
 
 
-def load_staging(table, rows):
+def load_staging(rows):
     # Одновременные запуски ограничены в DAG. Повтор задачи удаляет неполную загрузку.
-    clickhouse(f"TRUNCATE TABLE staging.{table}")
+    clickhouse("TRUNCATE TABLE staging.telemetry")
     count = 0
     for batch in batched(rows, 5000):
         payload = "\n".join(json.dumps(row) for row in batch).encode()
-        clickhouse(f"INSERT INTO staging.{table} FORMAT JSONEachRow", payload)
+        clickhouse("INSERT INTO staging.telemetry FORMAT JSONEachRow", payload)
         count += len(batch)
-    if int(clickhouse(f"SELECT count() FROM staging.{table}")) != count:
-        raise ValueError(f"Неполная загрузка staging.{table}")
+    if int(clickhouse("SELECT count() FROM staging.telemetry")) != count:
+        raise ValueError("Неполная загрузка staging.telemetry")
     return count
 
 
@@ -45,56 +46,6 @@ def utc_timestamp(value):
     if value.tzinfo is None:
         raise ValueError("Источник должен указывать часовой пояс")
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
-
-
-def crm_rows(start, end):
-    device = os.environ["BITRIX_DEVICE_FIELD"]
-    owner = os.environ["BITRIX_OWNER_FIELD"]
-    since = os.environ["BITRIX_FROM_FIELD"]
-    until = os.environ["BITRIX_TO_FIELD"]
-    offset = 0
-    while True:
-        params = {
-            "entityTypeId": int(os.environ["BITRIX_ENTITY_TYPE_ID"]),
-            "select": ["contactId", device, owner, since, until],
-            "filter": {"<" + since: end.isoformat()},
-            "order": {"id": "ASC"},
-            "start": offset,
-        }
-        try:
-            response = requests.post(os.environ["BITRIX_URL"], json=params, timeout=(10, 60))
-            response.raise_for_status()
-            page = response.json()
-        except requests.RequestException:
-            # URL входящего вебхука содержит секрет.
-            raise RuntimeError("Не удалось получить страницу crm.item.list") from None
-        if "error" in page:
-            raise RuntimeError("Битрикс24 вернул ошибку crm.item.list")
-
-        for item in page["result"]["items"]:
-            valid_from = datetime.fromisoformat(item[since])
-            valid_to = datetime.fromisoformat(item[until]) if item[until] else None
-            if valid_to and valid_to <= valid_from:
-                raise ValueError("Некорректный период владения в CRM")
-            if valid_from >= end or (valid_to and valid_to <= start):
-                continue
-            client_id = int(item["contactId"])
-            owner_id = str(item[owner] or "").strip()
-            device_id = str(item[device] or "").strip()
-            if client_id <= 0 or not owner_id or not device_id:
-                raise ValueError("В CRM нет идентификатора клиента, владельца или протеза")
-            yield {
-                "prosthesis_id": device_id,
-                "client_id": client_id,
-                "owner_id": owner_id,
-                "valid_from": utc_timestamp(valid_from),
-                "valid_to": utc_timestamp(valid_to) if valid_to else None,
-            }
-        if "next" not in page:
-            return
-        if page["next"] <= offset:
-            raise ValueError("Битрикс24 вернул повторную страницу")
-        offset = page["next"]
 
 
 def telemetry_rows(start, end):
@@ -118,41 +69,9 @@ def telemetry_rows(start, end):
                 }
 
 
-def load_day(day, table, source):
+def load_day(day):
     start = datetime.combine(date.fromisoformat(day), time.min, tzinfo=UTC)
-    return load_staging(table, source(start, start + timedelta(days=1)))
-
-
-def build_mart(crm_count, telemetry_count):
-    # При повторе только последних задач staging уже может содержать данные
-    # другого запуска. В частности, пустой день не должен стереть старый отчёт.
-    loaded = clickhouse("""
-        SELECT (SELECT count() FROM staging.crm_ownership),
-               (SELECT count() FROM staging.telemetry)
-    """)
-    if tuple(map(int, loaded.split())) != (crm_count, telemetry_count):
-        raise ValueError("Рабочие данные изменились. Повторите обе выгрузки за отчётный день")
-
-    # После удаления точных дублей каждому ID должна соответствовать одна
-    # строка исходных данных и ровно одна запись из истории владения.
-    counts = clickhouse("""
-        SELECT (SELECT count() FROM staging.events), count(), uniqExact(event_id)
-        FROM staging.owned_events
-    """)
-    events, matches, identifiers = map(int, counts.split())
-    if not events == matches == identifiers:
-        raise ValueError(f"Проверьте ID событий и периоды владения: "
-                         f"событий {events}, совпадений {matches}, уникальных ID {identifiers}")
-
-    clickhouse("TRUNCATE TABLE staging.prosthesis_daily")
-    clickhouse("""
-        INSERT INTO staging.prosthesis_daily
-        SELECT owner_id, client_id, toDate(event_time) AS report_date, prosthesis_id,
-               countIf(event_type = 'movement'), countIf(event_type = 'error')
-        FROM staging.owned_events
-        GROUP BY owner_id, client_id, report_date, prosthesis_id
-    """)
-    return events
+    return load_staging(telemetry_rows(start, start + timedelta(days=1)))
 
 
 def revision_store():
@@ -174,30 +93,112 @@ def read_revisions(storage):
         return {}
 
 
-def publish_mart(day, expected_events):
+@contextmanager
+def publication_lock():
+    # The scheduler and CDC worker share this Docker volume. The kernel releases
+    # flock on process exit, including a failed/retried Airflow task.
+    with open("/opt/airflow/logs/.report-publish.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def replace_day(target, source, partition, rows):
+    if rows:
+        clickhouse(f"ALTER TABLE {target} REPLACE PARTITION {partition} FROM {source}")
+    else:
+        clickhouse(f"ALTER TABLE {target} DROP PARTITION {partition}")
+
+
+def aggregate_day(day):
     partition = date.fromisoformat(day).strftime("%Y%m%d")
+    clickhouse("TRUNCATE TABLE staging.daily_blocks")
+    # INSERT triggers cdc.aggregate_daily. Unassigned events remain in the
+    # archive, but disappear from the report until the CRM mapping is restored.
+    clickhouse(f"""
+        INSERT INTO staging.report_input
+        SELECT * FROM cdc.telemetry WHERE toYYYYMMDD(event_time) = {partition}
+    """)
+    # One MV result per input block. Fold blocks before replacing the day.
+    clickhouse("TRUNCATE TABLE staging.daily_cdc")
+    clickhouse("""
+        INSERT INTO staging.daily_cdc
+        SELECT owner_id, client_id, report_date, prosthesis_id,
+               sum(movement_count), sum(error_count)
+        FROM staging.daily_blocks
+        GROUP BY owner_id, client_id, report_date, prosthesis_id
+    """)
     checks = clickhouse(f"""
         SELECT count(), uniqExact(owner_id, report_date, prosthesis_id),
-               sum(movement_count + error_count), countIf(toYYYYMMDD(report_date) != {partition})
-        FROM staging.prosthesis_daily
+               countIf(toYYYYMMDD(report_date) != {partition})
+        FROM staging.daily_cdc
     """)
-    rows, keys, total, other_days = map(int, checks.split())
-    if rows != keys or total != expected_events or other_days:
-        raise ValueError("Витрина не прошла проверку ключей, даты и числа событий")
+    rows, unique, other_days = map(int, checks.split())
+    if rows != unique or other_days:
+        raise ValueError("Витрина не прошла проверку ключей и даты")
+    replace_day("mart.prosthesis_daily_cdc", "staging.daily_cdc", partition, rows)
+    return rows
 
-    # Единственный писатель (max_active_runs=1). Во время замены раздела
-    # затронутые периоды закрыты для чтения, в том числе из кеша Nginx.
-    # При сбое после ALTER повтор задачи завершит публикацию.
+
+def publish_days(days, *, next_offset=None, telemetry_count=None):
+    """Caller owns publication_lock. A failed batch stays closed until replay."""
     storage = revision_store()
     revisions = read_revisions(storage)
-    revisions[day] = None
-    storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
-    if rows:
-        clickhouse(f"ALTER TABLE mart.prosthesis_daily REPLACE PARTITION {partition} "
-                   "FROM staging.prosthesis_daily")
-    else:
-        # При пересчёте пустого дня предыдущие итоги должны исчезнуть.
-        clickhouse(f"ALTER TABLE mart.prosthesis_daily DROP PARTITION {partition}")
-    revisions[day] = uuid4().hex
+    if days:
+        revisions.update(dict.fromkeys(days))
+        storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
+    rows = 0
+    for day in days:
+        if telemetry_count is not None:
+            partition = date.fromisoformat(day).strftime("%Y%m%d")
+            replace_day("cdc.telemetry", "staging.telemetry_day", partition, telemetry_count)
+        rows += aggregate_day(day)
+        revisions[day] = uuid4().hex
+    if next_offset is not None:
+        revisions["_crm_next_offset"] = next_offset
     storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
     return rows
+
+
+def publish_mart(day, expected_events):
+    partition = date.fromisoformat(day).strftime("%Y%m%d")
+    with publication_lock():
+        checks = clickhouse(f"""
+            SELECT (SELECT count() FROM staging.telemetry),
+                   count(), uniqExact(event_id), countIf(toYYYYMMDD(event_time) != {partition})
+            FROM staging.events
+        """)
+        loaded, events, unique, other_days = map(int, checks.split())
+        if loaded != expected_events or other_days:
+            raise ValueError("Рабочие данные изменились. Повторите выгрузку за отчётный день")
+        if events != unique:
+            raise ValueError("Проверьте ID событий телеметрии")
+        clickhouse("TRUNCATE TABLE staging.telemetry_day")
+        clickhouse("INSERT INTO staging.telemetry_day SELECT * FROM staging.events")
+        if int(clickhouse("SELECT count() FROM staging.telemetry_day")) != events:
+            raise ValueError("Неполная загрузка телеметрии")
+        return publish_days([day], telemetry_count=events)
+
+
+def reconcile():
+    """Rebuild only dates touched by the old or new CRM interval."""
+    with publication_lock():
+        start = int(read_revisions(revision_store()).get("_crm_next_offset", 0))
+        end = int(clickhouse("SELECT stream_offset + 1 FROM cdc.ownership_changes "
+                             "ORDER BY stream_offset DESC LIMIT 1") or 0)
+        if end <= start:
+            return []
+        days = clickhouse(f"""
+            SELECT DISTINCT toDate(t.event_time)
+            FROM cdc.telemetry AS t
+            ALL INNER JOIN (
+                SELECT period.1 AS device, period.2 AS since, period.3 AS until
+                FROM cdc.ownership_changes
+                ARRAY JOIN [(prosthesis_id, toNullable(valid_from), valid_to),
+                            (old_device, old_from, old_to)] AS period
+                WHERE stream_offset >= {start} AND stream_offset < {end}
+            ) AS c ON t.prosthesis_id = c.device
+            WHERE t.event_time >= c.since AND (c.until IS NULL OR t.event_time < c.until)
+            ORDER BY 1
+        """).splitlines()
+        publish_days(days, next_offset=end)
+        return days

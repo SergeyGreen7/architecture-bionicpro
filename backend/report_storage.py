@@ -20,7 +20,7 @@ class Publishing(Exception):
 
 
 def owner_prefix(subject):
-    return "reports/v1/" + hashlib.sha256(subject.encode()).hexdigest() + "/"
+    return "reports/v2/" + hashlib.sha256(subject.encode()).hexdigest() + "/"
 
 
 class ReportStorage:

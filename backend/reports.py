@@ -15,7 +15,7 @@ from report_storage import Publishing, ReportStorage, owner_prefix
 
 REPORT_SQL = """
     SELECT owner_id, report_date, prosthesis_id, movement_count, error_count
-    FROM mart.prosthesis_daily
+    FROM mart.prosthesis_daily_cdc
     WHERE owner_id = {owner:String}
       AND report_date >= {start:Date} AND report_date < {end:Date}
     ORDER BY report_date, prosthesis_id

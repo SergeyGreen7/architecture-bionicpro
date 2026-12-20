@@ -43,24 +43,15 @@ def prosthesis_daily():
         return day.isoformat()
 
     @task
-    def extract_crm(day):
-        return etl.load_day(day, "crm_ownership", etl.crm_rows)
-
-    @task
     def extract_telemetry(day):
-        return etl.load_day(day, "telemetry", etl.telemetry_rows)
-
-    @task
-    def aggregate(crm_count, telemetry_count):
-        return etl.build_mart(crm_count, telemetry_count)
+        return etl.load_day(day)
 
     @task
     def validate_and_publish(day, event_count):
         return etl.publish_mart(day, event_count)
 
     day = report_day()
-    events = aggregate(extract_crm(day), extract_telemetry(day))
-    validate_and_publish(day, events)
+    validate_and_publish(day, extract_telemetry(day))
 
 
 daily_dag = prosthesis_daily()

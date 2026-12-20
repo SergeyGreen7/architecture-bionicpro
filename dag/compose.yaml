@@ -6,6 +6,14 @@ x-minio: &minio
     MINIO_ROOT_USER: bionicpro-admin
     MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-minio-admin}
 
+x-publisher: &publisher
+  PYTHONPATH: /opt/airflow/dags
+  TELEMETRY_DSN: ${TELEMETRY_DSN:-postgresql://telemetry_reader:local-reader@postgres/telemetry}
+  CLICKHOUSE_URL: ${CLICKHOUSE_URL:-http://clickhouse:8123}
+  CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-clickhouse}
+  AIRFLOW_S3_SECRET: ${AIRFLOW_S3_SECRET:-local-mart-publisher}
+
 services:
   minio:
     <<: *minio
@@ -48,13 +56,75 @@ services:
       retries: 30
 
   crm:
-    image: apache/airflow:3.2.2-python3.12
-    entrypoint: ["python", "/demo/crm.py"]
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=1GB"]
     environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm_admin
+      POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:-local-crm-admin}
+      CRM_REPLICATION_PASSWORD: ${CRM_REPLICATION_PASSWORD:-local-crm-capture}
       DEMO_PILOT_A_SUB: ${DEMO_PILOT_A_SUB:-pilot-a}
       DEMO_PILOT_B_SUB: ${DEMO_PILOT_B_SUB:-pilot-b}
     volumes:
-      - ./demo/crm.py:/demo/crm.py:ro
+      - crm-data:/var/lib/postgresql/data
+      - ./cdc/crm.sql:/docker-entrypoint-initdb.d/crm.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U crm_admin -d crm"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      CLUSTER_ID: q1Sh-9_ISia_zwGINzRvyQ
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_NUM_PARTITIONS: "1"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null"]
+      interval: 15s
+      start_interval: 3s
+      start_period: 30s
+      timeout: 10s
+      retries: 12
+
+  connect:
+    image: quay.io/debezium/connect:3.2.4.Final
+    depends_on:
+      crm:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: bionicpro-cdc
+      CONFIG_STORAGE_TOPIC: connect-config
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_OFFSET_FLUSH_INTERVAL_MS: "5000"
+      HEAP_OPTS: -Xms128m -Xmx384m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/connectors"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   clickhouse:
     image: clickhouse/clickhouse-server:26.8
@@ -66,14 +136,21 @@ services:
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - ./sql/reports-reader.xml:/etc/clickhouse-server/users.d/reports-reader.xml:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM mart.prosthesis_daily LIMIT 0'"]
+      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM staging.telemetry LIMIT 0'"]
       interval: 5s
       timeout: 4s
       retries: 30
 
-  airflow:
+  cdc-init:
     image: apache/airflow:3.2.2-python3.12
-    command: standalone
+    entrypoint: ["python", "/cdc/bootstrap.py"]
+    environment:
+      <<: *publisher
+      CRM_REPLICATION_PASSWORD: ${CRM_REPLICATION_PASSWORD:-local-crm-capture}
+    volumes: &cdc-volumes
+      - ./cdc:/cdc:ro
+      - ./dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
     depends_on:
       minio-init:
         condition: service_completed_successfully
@@ -81,12 +158,29 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      crm:
-        condition: service_started
+      connect:
+        condition: service_healthy
+
+  cdc-publisher:
+    image: apache/airflow:3.2.2-python3.12
+    entrypoint: ["python", "/cdc/worker.py"]
+    environment: *publisher
+    volumes: *cdc-volumes
+    restart: unless-stopped
+    depends_on:
+      cdc-init:
+        condition: service_completed_successfully
+
+  airflow:
+    image: apache/airflow:3.2.2-python3.12
+    command: standalone
+    depends_on:
+      cdc-init:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8081:8080"
     environment:
-      PYTHONPATH: /opt/airflow/dags
+      <<: *publisher
       AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
@@ -94,23 +188,14 @@ services:
       AIRFLOW__CORE__PARALLELISM: "2"
       AIRFLOW__API__WORKERS: "1"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:local-airflow@postgres/airflow
-      TELEMETRY_DSN: ${TELEMETRY_DSN:-postgresql://telemetry_reader:local-reader@postgres/telemetry}
-      BITRIX_URL: ${BITRIX_URL:-http://crm:8000/rest/crm.item.list.json}
-      BITRIX_ENTITY_TYPE_ID: ${BITRIX_ENTITY_TYPE_ID:-150}
-      BITRIX_DEVICE_FIELD: ${BITRIX_DEVICE_FIELD:-ufCrmProsthesisId}
-      BITRIX_OWNER_FIELD: ${BITRIX_OWNER_FIELD:-ufCrmOwnerId}
-      BITRIX_FROM_FIELD: ${BITRIX_FROM_FIELD:-ufCrmValidFrom}
-      BITRIX_TO_FIELD: ${BITRIX_TO_FIELD:-ufCrmValidTo}
-      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-http://clickhouse:8123}
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-local-clickhouse}
-      AIRFLOW_S3_SECRET: ${AIRFLOW_S3_SECRET:-local-mart-publisher}
     volumes:
       - ./dags:/opt/airflow/dags:ro
       - ./tests:/opt/airflow/tests:ro
       - airflow-logs:/opt/airflow/logs
 
 volumes:
+  crm-data:
+  kafka-data:
   minio-data:
   postgres-data:
   clickhouse-data:

@@ -61,7 +61,7 @@ class ReportsTest(unittest.TestCase):
     def stored(self, response):
         url = urlsplit(response.json["url"])
         self.assertEqual(url.netloc, "app.example.test")
-        self.assertTrue(url.path.startswith("/cdn/reports/v1/"))
+        self.assertTrue(url.path.startswith("/cdn/reports/v2/"))
         self.assertFalse(url.query)
         return self.objects[url.path.removeprefix("/cdn/")]
 
@@ -96,7 +96,7 @@ class ReportsTest(unittest.TestCase):
             self.assertEqual(call["params"]["param_owner"], owner)
             self.assertEqual(call["params"]["param_start"], "2025-01-15")
             self.assertEqual(call["params"]["param_end"], "2025-01-16")
-            self.assertIn("FROM mart.prosthesis_daily", call["data"])
+            self.assertIn("FROM mart.prosthesis_daily_cdc", call["data"])
             self.assertIn("owner_id = {owner:String}", call["data"])
             self.assertNotIn(owner, call["data"])
         self.assertEqual(len(self.objects), 2)

@@ -35,7 +35,7 @@ afterEach(() => {
 
 const downloadButton = () => container.querySelector('form:not([action]) button');
 const submit = () => act(async () => { downloadButton().click(); });
-const cdnUrl = window.location.origin + '/cdn/reports/v1/owner/period/revision.json';
+const cdnUrl = window.location.origin + '/cdn/reports/v2/owner/period/revision.json';
 const metadata = { ok: true, json: async () => ({ url: cdnUrl }) };
 
 test('logout submits a separate same-origin form without credentials in the URL', () => {

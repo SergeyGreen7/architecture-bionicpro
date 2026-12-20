@@ -4,7 +4,7 @@
             <password from_env="REPORTS_READER_PASSWORD"/>
             <profile>readonly</profile>
             <grants>
-                <query>GRANT SELECT(owner_id, report_date, prosthesis_id, movement_count, error_count) ON mart.prosthesis_daily</query>
+                <query>GRANT SELECT(owner_id, report_date, prosthesis_id, movement_count, error_count) ON mart.prosthesis_daily_cdc</query>
             </grants>
         </reports_reader>
     </users>
