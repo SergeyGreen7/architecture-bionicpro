@@ -1,0 +1,119 @@
+import os
+import time
+import unittest
+from unittest.mock import patch
+
+import jwt
+import requests
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from reports import create_app
+
+
+class ReportsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def setUp(self):
+        env = {
+            "KEYCLOAK_PUBLIC_URL": "https://sso.example.test",
+            "CLICKHOUSE_URL": "http://clickhouse:8123",
+            "CLICKHOUSE_USER": "reports_reader",
+            "CLICKHOUSE_PASSWORD": "fake",
+        }
+        with patch.dict(os.environ, env), patch("reports.jwt.PyJWKClient") as jwks:
+            self.keys = jwks.return_value
+            self.keys.get_signing_key_from_jwt.return_value.key = self.key.public_key()
+            self.client = create_app().test_client()
+        http = patch("reports.requests.post")
+        self.addCleanup(http.stop)
+        self.query = http.start()
+        self.query.return_value.status_code = 200
+        self.query.return_value.json.return_value = {"data": []}
+
+    def get(self, query="", **changes):
+        now = int(time.time())
+        claims = {
+            "sub": "pilot-a", "aud": ["reports-api", "account"], "typ": "Bearer",
+            "iss": "https://sso.example.test/realms/reports-realm",
+            "iat": now, "exp": now + 120,
+            "realm_access": {"roles": ["prothetic_user"]},
+        }
+        claims.update(changes)
+        token = jwt.encode(claims, self.key, algorithm="RS256")
+        return self.client.get("/reports" + query, headers={"Authorization": "Bearer " + token})
+
+    def test_reads_only_the_requested_period_for_the_token_subject(self):
+        rows = [{"report_date": "2025-01-15", "prosthesis_id": "P-01",
+                 "movement_count": 1, "error_count": 1}]
+        for owner in ("pilot-a", "pilot-b"):
+            self.query.return_value.json.return_value = {"data": [dict(rows[0], owner_id=owner)]}
+            result = self.get("?start=2025-01-15&end=2025-01-16", sub=owner)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json["rows"], rows)
+            self.assertEqual(result.headers["Cache-Control"], "no-store")
+            self.assertIn("attachment", result.headers["Content-Disposition"])
+            call = self.query.call_args.kwargs
+            self.assertEqual(call["params"]["param_owner"], owner)
+            self.assertEqual(call["params"]["param_start"], "2025-01-15")
+            self.assertEqual(call["params"]["param_end"], "2025-01-16")
+            self.assertIn("FROM mart.prosthesis_daily", call["data"])
+            self.assertIn("owner_id = {owner:String}", call["data"])
+            self.assertNotIn(owner, call["data"])
+
+    def test_mixed_owners_or_missing_owner_rejects_the_whole_report(self):
+        for bad_row in ({"owner_id": "pilot-b"}, {}):
+            with self.subTest(row=bad_row):
+                self.query.return_value.json.return_value = {
+                    "data": [{"owner_id": "pilot-a"}, {**bad_row, "prosthesis_id": "private-device"}]
+                }
+                result = self.get()
+                self.assertEqual(result.status_code, 503)
+                self.assertNotIn(b"private-device", result.data)
+                self.assertNotIn("rows", result.json)
+
+    def test_empty_report_and_default_window(self):
+        result = self.get("?end=2025-02-01")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["start"], "2025-01-02")
+        self.assertEqual(result.json["rows"], [])
+
+    def test_rejects_missing_invalid_or_expired_tokens(self):
+        self.assertEqual(self.client.get("/reports").status_code, 401)
+        for changes in ({"aud": "account"}, {"iss": "https://wrong.example.test"},
+                        {"exp": 1}, {"typ": "ID"}, {"sub": ""}):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.get(**changes).status_code, 401)
+        self.keys.get_signing_key_from_jwt.return_value.key = rsa.generate_private_key(
+            public_exponent=65537, key_size=2048
+        ).public_key()
+        self.assertEqual(self.get().status_code, 401)
+        self.query.assert_not_called()
+
+    def test_missing_role(self):
+        for roles in (["user"], [], "prothetic_user"):
+            self.assertEqual(self.get(realm_access={"roles": roles}).status_code, 403)
+        self.query.assert_not_called()
+
+    def test_owner_override_and_invalid_dates_are_rejected(self):
+        for query in ("?owner_id=pilot-b", "?user_id=pilot-b", "?start=2025-02-30",
+                      "?start=20250115", "?start=2025-01-01&start=2025-01-02",
+                      "?start=2025-01-02&end=2025-01-02", "?end=2999-01-01",
+                      "?start=2020-01-01&end=2025-01-01"):
+            with self.subTest(query=query):
+                self.assertEqual(self.get(query).status_code, 400)
+        self.query.assert_not_called()
+
+    def test_database_errors_do_not_leak_details(self):
+        self.query.return_value.status_code = 500
+        self.assertEqual(self.get().status_code, 503)
+        self.query.side_effect = requests.Timeout("private details")
+        result = self.get()
+        self.assertEqual(result.status_code, 503)
+        self.assertNotIn(b"private details", result.data)
+
+    def test_key_service_unavailable(self):
+        self.keys.get_signing_key_from_jwt.side_effect = jwt.PyJWKClientConnectionError("offline")
+        self.assertEqual(self.get().status_code, 503)
+        self.query.assert_not_called()

@@ -36,20 +36,21 @@ services:
     ports:
       - "5433:5432"
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0.0
+    image: quay.io/keycloak/keycloak:26.8.3
     environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://keycloak_db:5432/keycloak_db
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
-      KC_HOSTNAME_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       BIONICPRO_AUTH_CLIENT_SECRET: ${BIONICPRO_AUTH_CLIENT_SECRET:?Set BIONICPRO_AUTH_CLIENT_SECRET in .env or in the shell}
       BIONICPRO_AUTH_PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
       LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+      YANDEX_SCOPE: ${YANDEX_SCOPE:-login:email}
       KC_LOG_LEVEL: info,org.keycloak.broker:debug,org.keycloak.services:debug
     command: 
       - start-dev
@@ -74,7 +75,7 @@ services:
       PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
-      REPORTS_API_URL: ${REPORTS_API_URL:-http://localhost:8001}
+      REPORTS_API_URL: ${REPORTS_API_URL:-http://reports-api:8000}
       PERSISTENT_SQLITE_PATH: ${PERSISTENT_SQLITE_PATH:-/data/db.sqlite}
       PROFILE_DB_PATH: /app/data/bionicpro-profiles.sqlite3
     extra_hosts:
@@ -83,6 +84,24 @@ services:
       - keycloak
     volumes:
       - profile_data:/app/data
+
+  reports-api:
+    profiles: [reports]
+    build: ./backend
+    command: ["gunicorn", "--bind", "0.0.0.0:8000", "--threads", "4", "--no-control-socket", "reports:create_app()"]
+    environment:
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      CLICKHOUSE_URL: ${REPORTS_CLICKHOUSE_URL:-http://clickhouse:8123}
+      CLICKHOUSE_USER: ${REPORTS_CLICKHOUSE_USER:-reports_reader}
+      CLICKHOUSE_PASSWORD: ${REPORTS_CLICKHOUSE_PASSWORD:-local-reports-reader}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - default
+      - reports_data
+    depends_on:
+      - keycloak
 
   frontend:
     build:
@@ -94,6 +113,9 @@ services:
       - bionicpro-auth
 
 networks:
+  reports_data:
+    external: true
+    name: ${REPORTS_NETWORK:-bionicpro-dag_default}
   directory:
     internal: true
 

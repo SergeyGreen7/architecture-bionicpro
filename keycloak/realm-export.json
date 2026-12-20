@@ -67,6 +67,7 @@
         "realmRoles": ["administrator"]
       },
       {
+        "id": "pilot-a",
         "username": "prothetic1",
         "enabled": true,
         "email": "prothetic1@example.com",
@@ -82,6 +83,7 @@
         "realmRoles": ["prothetic_user"]
       },
       {
+        "id": "pilot-b",
         "username": "prothetic2",
         "enabled": true,
         "email": "prothetic2@example.com",
@@ -228,6 +230,16 @@
         "directAccessGrantsEnabled": false,
         "serviceAccountsEnabled": false,
         "protocolMappers": [
+          {
+            "name": "Reports API audience",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-audience-mapper",
+            "config": {
+              "included.client.audience": "reports-api",
+              "id.token.claim": "false",
+              "access.token.claim": "true"
+            }
+          },
           {
             "name": "Login provider",
             "protocol": "openid-connect",

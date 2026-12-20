@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import ReportDownload from './ReportDownload';
+import SessionHeader from './SessionHeader';
 
 type ProfileConsent = 'pending' | 'accepted' | 'declined' | null;
 
@@ -53,52 +55,23 @@ const ReportPage: React.FC = () => {
     }
   };
 
-  const downloadReport = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await fetch('/api/reports', {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
-      if (response.status === 401 || response.status === 503) {
-        setAuthenticated(false);
-        setError('Sign in again to continue');
-        return;
-      }
-      if (!response.ok) {
-        throw new Error(response.status === 403
-          ? 'You do not have access to this report'
-          : 'Could not download the report');
-      }
-
-      const report = await response.blob();
-      const url = URL.createObjectURL(report);
-      const link = document.createElement('a');
-      link.href = url;
-      const extension = report.type.includes('pdf') ? '.pdf' :
-        report.type.includes('json') ? '.json' : '';
-      link.download = `report${extension}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (authenticated === null) {
     return <div>Loading...</div>;
   }
 
   if (!authenticated) {
+    const localLogout = new URLSearchParams(window.location.search).get('logout') === 'local';
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
         {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
+        {localLogout && (
+          <p role="status" className="max-w-sm text-center text-gray-700 mb-4">
+            Signed out of BionicPRO. Keycloak could not confirm sign-out.
+            Your next login will ask for credentials.
+          </p>
+        )}
         <a
-          href="/auth/login"
+          href={localLogout ? '/auth/login?prompt=login' : '/auth/login'}
           className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
         >
           Login
@@ -111,7 +84,7 @@ const ReportPage: React.FC = () => {
     return (
       <main className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
         <section className="max-w-md p-8 bg-white rounded-lg shadow-md">
-          <p className="text-sm font-semibold text-blue-700 mb-2">BionicPRO</p>
+          <SessionHeader busy={loading} />
           <h1 className="text-2xl font-bold mb-4">Save your Yandex profile?</h1>
           <p className="text-gray-700 mb-6">
             With your permission, BionicPRO will request your Yandex ID, username and
@@ -135,26 +108,10 @@ const ReportPage: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
-      <div className="p-8 bg-white rounded-lg shadow-md">
-        <h1 className="text-2xl font-bold mb-6">Usage Reports</h1>
-        <button
-          onClick={downloadReport}
-          disabled={loading}
-          className={`px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 ${
-            loading ? 'opacity-50 cursor-not-allowed' : ''
-          }`}
-        >
-          {loading ? 'Generating Report...' : 'Download Report'}
-        </button>
-
-        {error && (
-          <div className="mt-4 p-4 bg-red-100 text-red-700 rounded">
-            {error}
-          </div>
-        )}
-      </div>
-    </div>
+    <ReportDownload onSessionExpired={() => {
+      setAuthenticated(false);
+      setError('Sign in again to continue');
+    }} />
   );
 };
 

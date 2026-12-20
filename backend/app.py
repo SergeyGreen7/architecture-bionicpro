@@ -45,7 +45,9 @@ def create_app():
     @app.get("/auth/login")
     def login():
         login_id, pending = store.start_login(request.cookies.get(LOGIN_COOKIE))
-        response = redirect(keycloak.authorization_url(pending))
+        response = redirect(keycloak.authorization_url(
+            pending, prompt_login=request.args.get("prompt") == "login",
+        ))
         response.set_cookie(LOGIN_COOKIE, login_id, max_age=LOGIN_TTL, **COOKIE_OPTIONS)
         return response
 
@@ -69,10 +71,31 @@ def create_app():
         except (IdentityUnavailable, ValueError):
             return login_failure("Sign-in temporarily unavailable", 503)
 
-        session_id = store.save(session, previous_id=request.cookies.get(SESSION_COOKIE))
+        store.revoke(request.cookies.get(SESSION_COOKIE))
+        session_id = store.save(session)
         response = redirect("/")
         response.delete_cookie(LOGIN_COOKIE, **COOKIE_OPTIONS)
         set_session_cookie(response, session_id, session.expires_at)
+        return response
+
+    @app.post("/auth/logout")
+    def logout():
+        if request.headers.get("Origin") != public_origin:
+            return jsonify(error="Invalid request origin"), 403
+
+        store.take_login(request.cookies.get(LOGIN_COOKIE))
+        session = store.revoke(request.cookies.get(SESSION_COOKIE))
+        # A stale session or an unavailable provider must not prevent local logout.
+        destination = "/?logout=local"
+        if session is not None:
+            try:
+                keycloak.logout(store.decrypt_refresh(session))
+                destination = "/"
+            except IdentityUnavailable:
+                app.logger.warning("Keycloak did not confirm logout")
+        response = redirect(destination, code=303)
+        response.delete_cookie(SESSION_COOKIE, **COOKIE_OPTIONS)
+        response.delete_cookie(LOGIN_COOKIE, **COOKIE_OPTIONS)
         return response
 
     @app.get("/auth/session")
@@ -116,7 +139,10 @@ def create_app():
         session, error = take_session()
         if error:
             return error
-        return finish_request(session, fetch_report(reports_url, session.access_token))
+        # The browser can choose dates only. Identity comes from the server session.
+        if request.stream.read(1) or set(request.args) - {"start", "end"}:
+            return finish_request(session, jsonify(error="Only start and end are allowed"), 400)
+        return finish_request(session, fetch_report(reports_url, session.access_token, request.args))
 
     def take_session():
         if request.headers.get("Origin") != public_origin:
@@ -132,40 +158,21 @@ def create_app():
                 session = store.from_tokens(tokens, requested_at, session.expires_at,
                                             session.subject, session.profile_consent)
             except TokenRejected:
+                store.revoke(request.cookies.get(SESSION_COOKIE))
                 return None, (jsonify(error="Session expired. Sign in again"), 401)
             except (IdentityUnavailable, ValueError):
+                store.revoke(request.cookies.get(SESSION_COOKIE))
                 return None, (jsonify(error="Session could not be refreshed. Sign in again"), 503)
         return session, None
 
     def finish_request(session, response, status=None):
-        session_id = store.save(session)
+        session_id = store.save(session, taken_id=request.cookies.get(SESSION_COOKIE))
         if session_id is None:
             return jsonify(error="Session expired. Sign in again"), 401
         if status is not None:
             response.status_code = status
         set_session_cookie(response, session_id, session.expires_at)
         return response
-
-    @app.get("/reports")
-    def internal_reports():
-        authorization = request.headers.get("Authorization", "")
-        if not authorization.startswith("Bearer "):
-            return jsonify(error="Missing bearer token"), 401
-        try:
-            claims = keycloak.validate_access_token(authorization.removeprefix("Bearer ").strip())
-        except (TokenRejected, IdentityUnavailable):
-            return jsonify(error="Invalid bearer token"), 401
-
-        realm_roles = claims.get("realm_access", {}).get("roles", [])
-        if "prothetic_user" not in realm_roles:
-            return jsonify(error="You do not have access to this report"), 403
-
-        preferred_username = claims.get("preferred_username", "unknown")
-        return jsonify(
-            username=preferred_username,
-            report="BionicPRO usage report",
-            status="available",
-        )
 
     return app
 
@@ -182,13 +189,16 @@ def set_session_cookie(response, session_id, expires_at):
                         max_age=max(0, int(expires_at - monotonic())), **COOKIE_OPTIONS)
 
 
-def fetch_report(reports_url, access_token):
+def fetch_report(reports_url, access_token, filters):
     try:
         upstream = requests.get(f"{reports_url}/reports",
+                                params=list(filters.items(multi=True)),
                                 headers={"Authorization": f"Bearer {access_token}"},
                                 timeout=10, allow_redirects=False)
     except requests.RequestException:
         return Response("Report service unavailable", status=502)
+    if upstream.status_code == 400:
+        return Response("Invalid report parameters", status=400)
     if upstream.status_code in (401, 403, 404):
         # A report API can reject a token for reasons unrelated to this browser session.
         status = 403 if upstream.status_code == 401 else upstream.status_code

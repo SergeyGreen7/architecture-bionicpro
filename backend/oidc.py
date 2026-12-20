@@ -26,7 +26,7 @@ class Keycloak:
         self.callback_url = callback_url
         self.keys = jwt.PyJWKClient(f"{self.internal_endpoint}/certs", timeout=5)
 
-    def authorization_url(self, login):
+    def authorization_url(self, login, *, prompt_login=False):
         digest = hashlib.sha256(login.verifier.encode()).digest()
         challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
         parameters = urlencode({
@@ -38,6 +38,7 @@ class Keycloak:
             "nonce": login.nonce,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
+            **({"prompt": "login"} if prompt_login else {}),
         })
         return f"{self.public_endpoint}/auth?{parameters}"
 
@@ -86,6 +87,19 @@ class Keycloak:
             raise IdentityUnavailable
         return token
 
+    def logout(self, refresh_token):
+        # Keycloak accepts a confidential client's refresh token for server-side logout.
+        try:
+            response = requests.post(
+                f"{self.internal_endpoint}/logout",
+                data={"refresh_token": refresh_token},
+                auth=(self.client_id, self.secret), timeout=5, allow_redirects=False,
+            )
+        except requests.RequestException as exc:
+            raise IdentityUnavailable from exc
+        if response.status_code not in (200, 204):
+            raise IdentityUnavailable
+
     def refresh(self, refresh_token):
         return self._request_tokens({
             "grant_type": "refresh_token",
@@ -108,19 +122,3 @@ class Keycloak:
         if not isinstance(token, dict):
             raise IdentityUnavailable
         return token
-
-    def validate_access_token(self, access_token):
-        try:
-            key = self.keys.get_signing_key_from_jwt(access_token)
-            claims = jwt.decode(
-                access_token,
-                key.key,
-                algorithms=["RS256"],
-                issuer=self.issuer,
-                options={"verify_aud": False, "require": ["exp", "iat", "sub"]},
-            )
-        except jwt.PyJWKClientConnectionError as exc:
-            raise IdentityUnavailable from exc
-        except jwt.PyJWTError as exc:
-            raise TokenRejected from exc
-        return claims

@@ -38,9 +38,10 @@ class SessionStore:
         self._lock = Lock()
         self._logins: dict[str, Login] = {}
         self._sessions: dict[str, Session] = {}
+        self._in_flight: dict[str, Session] = {}
 
     def _prune(self, now):
-        for records in (self._logins, self._sessions):
+        for records in (self._logins, self._sessions, self._in_flight):
             for key, record in list(records.items()):
                 if record.expires_at <= now:
                     del records[key]
@@ -60,13 +61,15 @@ class SessionStore:
             self._prune(monotonic())
             return self._logins.pop(login_id, None)
 
-    def save(self, session, previous_id=None):
+    def save(self, session, *, taken_id=None):
         with self._lock:
             now = monotonic()
             self._prune(now)
+            # Logout in another tab may have revoked this request during its round trip.
+            if taken_id is not None and self._in_flight.pop(taken_id, None) is None:
+                return None
             if session.expires_at <= now:
                 return None
-            self._sessions.pop(previous_id, None)
             session_id = token_urlsafe(32)
             self._sessions[session_id] = session
             return session_id
@@ -75,7 +78,15 @@ class SessionStore:
         # A session ID can be used by only one protected request, even during refresh.
         with self._lock:
             self._prune(monotonic())
-            return self._sessions.pop(session_id, None)
+            session = self._sessions.pop(session_id, None)
+            if session is not None:
+                self._in_flight[session_id] = session
+            return session
+
+    def revoke(self, session_id):
+        with self._lock:
+            self._prune(monotonic())
+            return self._sessions.pop(session_id, None) or self._in_flight.pop(session_id, None)
 
     def get(self, session_id):
         with self._lock:
