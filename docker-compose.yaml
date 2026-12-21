@@ -50,8 +50,8 @@ services:
       LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
-      YANDEX_SCOPE: ${YANDEX_SCOPE:-login:email}
-      KC_LOG_LEVEL: info,org.keycloak.broker:debug,org.keycloak.services:debug
+      YANDEX_SCOPE: ${YANDEX_SCOPE:-login:email login:info}
+      KC_FEATURES: identity-brokering-api:v2
     command: 
       - start-dev
       - --import-realm

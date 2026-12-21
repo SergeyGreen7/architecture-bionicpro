@@ -1,0 +1,589 @@
+{
+  "realm": "reports-realm",
+  "enabled": true,
+  "accessTokenLifespan": 120,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "roles": {
+    "realm": [
+      {
+        "name": "administrator",
+        "description": "Administrator role"
+      },
+      {
+        "name": "user",
+        "description": "Regular user role"
+      },
+      {
+        "name": "prothetic_user",
+        "description": "Prothetic user role with report access"
+      }
+    ]
+  },
+  "components": {
+    "org.keycloak.storage.UserStorageProvider": [
+      {
+        "id": "S4UmQgwsSFCUgDmpvTlHPw",
+        "name": "bionicpro-branch-ldap",
+        "providerId": "ldap",
+        "subComponents": {
+          "org.keycloak.storage.ldap.mappers.LDAPStorageMapper": [
+            {
+              "id": "8825e961-7c1e-4e19-a7a1-209e3c9c8bb5",
+              "name": "first name",
+              "providerId": "user-attribute-ldap-mapper",
+              "subComponents": {},
+              "config": {
+                "ldap.attribute": [
+                  "cn"
+                ],
+                "read.only": [
+                  "true"
+                ],
+                "always.read.value.from.ldap": [
+                  "true"
+                ],
+                "user.model.attribute": [
+                  "firstName"
+                ]
+              }
+            },
+            {
+              "id": "41012e67-a639-4365-bb21-77ab07c43123",
+              "name": "branch-realm-roles",
+              "providerId": "role-ldap-mapper",
+              "subComponents": {},
+              "config": {
+                "mode": [
+                  "READ_ONLY"
+                ],
+                "membership.attribute.type": [
+                  "DN"
+                ],
+                "user.roles.retrieve.strategy": [
+                  "LOAD_ROLES_BY_MEMBER_ATTRIBUTE"
+                ],
+                "roles.dn": [
+                  "ou=Groups,dc=example,dc=com"
+                ],
+                "membership.user.ldap.attribute": [
+                  "uid"
+                ],
+                "membership.ldap.attribute": [
+                  "member"
+                ],
+                "role.name.ldap.attribute": [
+                  "cn"
+                ],
+                "use.realm.roles.mapping": [
+                  "true"
+                ],
+                "role.object.classes": [
+                  "groupOfNames"
+                ],
+                "roles.ldap.filter": [
+                  "(|(cn=user)(cn=prothetic_user))"
+                ]
+              }
+            },
+            {
+              "id": "f499e69a-6708-4946-ba8a-a421d6936579",
+              "name": "username",
+              "providerId": "user-attribute-ldap-mapper",
+              "subComponents": {},
+              "config": {
+                "ldap.attribute": [
+                  "uid"
+                ],
+                "read.only": [
+                  "true"
+                ],
+                "always.read.value.from.ldap": [
+                  "true"
+                ],
+                "user.model.attribute": [
+                  "username"
+                ]
+              }
+            },
+            {
+              "id": "ef110c2b-916e-4fb0-8223-0072884ecd6e",
+              "name": "last name",
+              "providerId": "user-attribute-ldap-mapper",
+              "subComponents": {},
+              "config": {
+                "ldap.attribute": [
+                  "sn"
+                ],
+                "read.only": [
+                  "true"
+                ],
+                "always.read.value.from.ldap": [
+                  "true"
+                ],
+                "user.model.attribute": [
+                  "lastName"
+                ]
+              }
+            },
+            {
+              "id": "4eaf3a91-cb74-4038-b642-275efb3191dd",
+              "name": "email",
+              "providerId": "user-attribute-ldap-mapper",
+              "subComponents": {},
+              "config": {
+                "ldap.attribute": [
+                  "mail"
+                ],
+                "read.only": [
+                  "true"
+                ],
+                "always.read.value.from.ldap": [
+                  "true"
+                ],
+                "user.model.attribute": [
+                  "email"
+                ]
+              }
+            }
+          ]
+        },
+        "config": {
+          "editMode": [
+            "READ_ONLY"
+          ],
+          "syncRegistrations": [
+            "false"
+          ],
+          "searchScope": [
+            "1"
+          ],
+          "cachePolicy": [
+            "NO_CACHE"
+          ],
+          "userObjectClasses": [
+            "inetOrgPerson"
+          ],
+          "authType": [
+            "simple"
+          ],
+          "readTimeout": [
+            "5000"
+          ],
+          "priority": [
+            "0"
+          ],
+          "bindDn": [
+            "cn=readonly,dc=example,dc=com"
+          ],
+          "uuidLDAPAttribute": [
+            "entryUUID"
+          ],
+          "connectionUrl": [
+            "ldap://ldap:389"
+          ],
+          "enabled": [
+            "true"
+          ],
+          "usersDn": [
+            "ou=People,dc=example,dc=com"
+          ],
+          "importEnabled": [
+            "true"
+          ],
+          "vendor": [
+            "other"
+          ],
+          "connectionTimeout": [
+            "5000"
+          ],
+          "rdnLDAPAttribute": [
+            "uid"
+          ],
+          "usernameLDAPAttribute": [
+            "uid"
+          ],
+          "lastSync_FULL": [
+            "1797886937"
+          ]
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "reports-frontend",
+      "enabled": false,
+      "publicClient": true,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "bionicpro-auth",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "redirectUris": [
+        "http://localhost:3000/auth/callback"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocolMappers": [
+        {
+          "id": "cbb57106-dfd6-4a7e-a43b-45ecb645d230",
+          "name": "Reports API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "reports-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "id": "cd441f70-69c1-4e53-95c4-4a8c7ed05367",
+          "name": "Login provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.session.note": "identity_provider",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "claim.name": "identity_provider",
+            "jsonType.label": "String",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ],
+      "attributes": {
+        "external.token.enabled": "true",
+        "external.token.idp": "yandex",
+        "pkce.code.challenge.method": "S256",
+        "use.refresh.tokens": "true"
+      }
+    },
+    {
+      "clientId": "reports-api",
+      "enabled": true,
+      "bearerOnly": true
+    }
+  ],
+  "browserFlow": "bionicpro-browser",
+  "authenticationFlows": [
+    {
+      "id": "c9e0036d-5898-4c90-a8d2-4e96902da836",
+      "alias": "bionicpro-broker-otp",
+      "description": "Require OTP after every external identity provider login",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "500f7388-8a0b-4e15-a9f9-0915d15a58a2",
+      "alias": "bionicpro-browser",
+      "description": "BionicPRO browser login with SSO, identity brokering and mandatory password MFA",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "identity-provider-redirector",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "autheticatorFlow": true,
+          "flowAlias": "bionicpro-password-otp",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "3b02b16c-3884-4266-a306-d5853333fdfa",
+      "alias": "bionicpro-password-otp",
+      "description": "Require an authenticator app for local and LDAP password logins",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "autheticatorFlow": false,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyCodeReusable": false,
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10,
+      "config": {}
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "yandex",
+      "displayName": "Яндекс ID",
+      "internalId": "a084502c-01c7-4d39-8a31-77bfdf09867f",
+      "providerId": "oauth2",
+      "enabled": true,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "postBrokerLoginFlowAlias": "bionicpro-broker-otp",
+      "config": {
+        "authorizationUrl": "https://oauth.yandex.ru/authorize",
+        "tokenUrl": "https://oauth.yandex.ru/token",
+        "userInfoUrl": "https://login.yandex.ru/info?format=json",
+        "clientAuthMethod": "client_secret_basic",
+        "defaultScope": "login:email login:info",
+        "pkceEnabled": "true",
+        "pkceMethod": "S256",
+        "storeTokenInSession": "true",
+        "userIDClaim": "id",
+        "userNameClaim": "login",
+        "emailClaim": "default_email",
+        "givenNameClaim": "first_name",
+        "familyNameClaim": "last_name",
+        "fullNameClaim": "real_name"
+      },
+      "types": [
+        "USER_AUTHENTICATION",
+        "EXCHANGE_EXTERNAL_TOKEN"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "0adf2ae4-50bb-478f-ad49-1e53b416b118",
+      "username": "admin1",
+      "enabled": true,
+      "firstName": "Admin",
+      "lastName": "One",
+      "email": "admin1@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "administrator"
+      ]
+    },
+    {
+      "id": "f1345c40-de6c-44cf-8a5f-04f70c51d78d",
+      "username": "alex.johnson",
+      "enabled": true,
+      "firstName": "Alex",
+      "lastName": "Johnson",
+      "email": "alex@example.com",
+      "emailVerified": false,
+      "federationLink": "S4UmQgwsSFCUgDmpvTlHPw",
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "prothetic_user"
+      ],
+      "attributes": {
+        "LDAP_ID": [
+          "901e8fc6-8d13-1041-9362-01963f2efa1c"
+        ],
+        "LDAP_ENTRY_DN": [
+          "uid=alex.johnson,ou=People,dc=example,dc=com"
+        ]
+      }
+    },
+    {
+      "id": "ba35dce2-afcd-4d4e-aed1-afdb9150b61c",
+      "username": "jane.smith",
+      "enabled": true,
+      "firstName": "Jane",
+      "lastName": "Smith",
+      "email": "jane@example.com",
+      "emailVerified": false,
+      "federationLink": "S4UmQgwsSFCUgDmpvTlHPw",
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "user"
+      ],
+      "attributes": {
+        "LDAP_ID": [
+          "901e7d4c-8d13-1041-9361-01963f2efa1c"
+        ],
+        "LDAP_ENTRY_DN": [
+          "uid=jane.smith,ou=People,dc=example,dc=com"
+        ]
+      }
+    },
+    {
+      "id": "b1ea0c01-23be-4c95-8ad2-d00f9cf35204",
+      "username": "john.doe",
+      "enabled": true,
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john@example.com",
+      "emailVerified": false,
+      "federationLink": "S4UmQgwsSFCUgDmpvTlHPw",
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "prothetic_user"
+      ],
+      "attributes": {
+        "LDAP_ID": [
+          "901e669a-8d13-1041-9360-01963f2efa1c"
+        ],
+        "LDAP_ENTRY_DN": [
+          "uid=john.doe,ou=People,dc=example,dc=com"
+        ]
+      }
+    },
+    {
+      "id": "cf66e623-86db-43cf-a615-4cd1335909a0",
+      "username": "prothetic1",
+      "enabled": true,
+      "firstName": "Prothetic",
+      "lastName": "One",
+      "email": "prothetic1@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "prothetic_user"
+      ]
+    },
+    {
+      "id": "40f65b75-e3a8-4a9d-825b-d03495bba245",
+      "username": "prothetic2",
+      "enabled": true,
+      "firstName": "Prothetic",
+      "lastName": "Two",
+      "email": "prothetic2@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "prothetic_user"
+      ]
+    },
+    {
+      "id": "b36d88d1-aee0-4072-b890-21cc6a5ce3c9",
+      "username": "prothetic3",
+      "enabled": true,
+      "firstName": "Prothetic",
+      "lastName": "Three",
+      "email": "prothetic3@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "prothetic_user"
+      ]
+    },
+    {
+      "id": "8408ccc0-6c3a-498c-a29c-b4b874e5e566",
+      "username": "user1",
+      "enabled": true,
+      "firstName": "User",
+      "lastName": "One",
+      "email": "user1@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "id": "5c3c2c75-77ac-4228-a366-0d544b7dd5f2",
+      "username": "user2",
+      "enabled": true,
+      "firstName": "User",
+      "lastName": "Two",
+      "email": "user2@example.com",
+      "emailVerified": false,
+      "totp": false,
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    }
+  ]
+}

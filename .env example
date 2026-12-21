@@ -6,5 +6,5 @@ LDAP_CONFIG_PASSWORD=bionicpro-local-ldap-config
 REPORTS_API_URL=http://reports-api:8000
 YANDEX_CLIENT_ID=
 YANDEX_CLIENT_SECRET=
-YANDEX_SCOPE=login:email
+YANDEX_SCOPE="login:email login:info"
 PROFILE_DB_PATH=/app/data/bionicpro-profiles.sqlite3

@@ -2,19 +2,20 @@
 
 ## Настройка
 
-1. [Зарегистрируйте приложение для авторизации в Яндекс OAuth](https://yandex.ru/dev/id/doc/ru/register-auth). Выберите платформу **Веб-сервисы**, разрешите доступ к почте (`login:email`) и укажите адрес возврата в Keycloak без завершающего слеша.
+1. В [настройках приложения Яндекс OAuth](https://yandex.ru/dev/id/doc/ru/register-auth) выберите **Веб-сервисы**. Разрешите доступ к электронной почте (`login:email`) и к логину, имени, фамилии и полу (`login:info`). Укажите адрес возврата без завершающего слеша.
 
    ```text
    http://localhost:8080/realms/reports-realm/broker/yandex/endpoint
    ```
 
-2. Перед [запуском](README.md) заполните `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` в корневом `.env`. Оставьте `YANDEX_SCOPE=login:email`. Если `reports-realm` уже создан, обновите реквизиты и в **Identity providers → Яндекс ID** в [Keycloak](http://localhost:8080/admin/). Повторный запуск пропускает импорт существующего realm.
+2. Перед [запуском](README.md) заполните `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` в корневом `.env`. Используйте `YANDEX_SCOPE="login:email login:info"`. Оба права должны быть разрешены и на стороне Яндекса.
+3. При обновлении существующего стенда выполните `docker compose up -d --build`, дождитесь запуска Keycloak и [обновите realm](README_1.5.md#обновление-существующего-realm). Повторный запуск пропускает импорт существующего realm. Если изменились реквизиты Яндекса, обновите их в **Identity providers → Яндекс ID** в [Keycloak](http://localhost:8080/admin/).
 
-## Проверка
+## Вход и сохранение данных
 
-Нажмите **Login → Яндекс ID**. [Keycloak](keycloak/realm-export.json) выполняет вход через Identity Brokering. После возврата [BionicPRO](http://localhost:3000) спрашивает, можно ли сохранить профиль.
+Откройте [BionicPRO](http://localhost:3000) и выберите **Login → Яндекс ID**. При входе [Keycloak](keycloak/realm-export.json) сам запрашивает данные для идентификации. Для новой учётной записи проверьте в **Users → Details**, что поля **First name** и **Last name** заполнены из [`first_name` и `last_name`](https://yandex.ru/dev/id/doc/ru/user-information). После [MFA](README_1.5.md) приложение запрашивает отдельное согласие на сохранение профиля.
 
-- **Allow and save** — [бэкенд](backend/app.py) получает токен Яндекса через Keycloak, [запрашивает профиль](backend/profiles.py) и сохраняет ID, логин при наличии и почту в таблицу `profiles` SQLite. Ключ записи — `sub` из Keycloak. [Мой профиль](http://localhost:3000/auth/profile) возвращает сохранённые данные.
-- **Continue without saving** — бэкенд пропускает запрос в Яндекс и оставляет прежние записи без изменений. В этой сессии `/auth/profile` возвращает `403`.
+- **Continue without saving** — приложение не получает токен Яндекса, не делает дополнительного запроса профиля и не меняет записи в БД. В этой сессии `GET /auth/profile` возвращает `403`.
+- **Allow and save** — [бэкенд](backend/app.py) получает токен Яндекса из сессии Keycloak через [Identity Brokering API v2](https://www.keycloak.org/docs/latest/server_development/index.html#_identity_broker). Эта версия включена в [Docker Compose](docker-compose.yaml) для запроса `POST /realms/reports-realm/broker/yandex/token`. Затем бэкенд [запрашивает профиль](backend/profiles.py) и сохраняет ID, логин и почту в таблицу `profiles` SQLite по ключу `sub` из Keycloak. [Мой профиль](http://localhost:3000/auth/profile) возвращает сохранённые данные.
 
-Согласие на сохранение профиля не даёт прав на [просмотр отчётов](README_2.4.md).
+Согласие не меняет [права на отчёты](README_2.4.md). Если Keycloak сообщает `cookie_not_found`, начните вход заново из приложения в том же браузере. Используйте `localhost` на всех шагах и не открывайте адрес возврата напрямую.

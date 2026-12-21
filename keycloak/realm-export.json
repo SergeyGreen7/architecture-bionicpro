@@ -27,6 +27,7 @@
         "email": "user1@example.com",
         "firstName": "User",
         "lastName": "One",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -42,6 +43,7 @@
         "email": "user2@example.com",
         "firstName": "User",
         "lastName": "Two",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -57,6 +59,7 @@
         "email": "admin1@example.com",
         "firstName": "Admin",
         "lastName": "One",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -73,6 +76,7 @@
         "email": "prothetic1@example.com",
         "firstName": "Prothetic",
         "lastName": "One",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -89,6 +93,7 @@
         "email": "prothetic2@example.com",
         "firstName": "Prothetic",
         "lastName": "Two",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -104,6 +109,7 @@
         "email": "prothetic3@example.com",
         "firstName": "Prothetic",
         "lastName": "Three",
+        "requiredActions": ["CONFIGURE_TOTP"],
         "credentials": [
           {
             "type": "password",
@@ -264,13 +270,25 @@
       {
         "clientId": "reports-api",
         "enabled": true,
-        "clientAuthenticatorType": "client-secret",
-        "secret": "oNwoLQdvJAvRcL89SydqCWCe5ry1jMgq", 
         "bearerOnly": true
       }
     ],
     "browserFlow": "bionicpro-browser",
     "authenticationFlows": [
+      {
+        "alias": "bionicpro-broker-otp",
+        "description": "Require OTP after every external identity provider login",
+        "providerId": "basic-flow",
+        "topLevel": true,
+        "builtIn": false,
+        "authenticationExecutions": [
+          {
+            "authenticator": "auth-otp-form",
+            "requirement": "REQUIRED",
+            "priority": 10
+          }
+        ]
+      },
       {
         "alias": "bionicpro-browser",
         "description": "BionicPRO browser login with SSO, identity brokering and mandatory password MFA",
@@ -341,6 +359,7 @@
         "enabled": true,
         "storeToken": false,
         "firstBrokerLoginFlowAlias": "first broker login",
+        "postBrokerLoginFlowAlias": "bionicpro-broker-otp",
         "config": {
           "clientId": "${YANDEX_CLIENT_ID}",
           "clientSecret": "${YANDEX_CLIENT_SECRET}",

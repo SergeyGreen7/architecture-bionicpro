@@ -106,12 +106,16 @@ def create_app():
 
     @app.get("/auth/profile")
     def profile_status():
-        session = store.get(request.cookies.get(SESSION_COOKIE))
-        if session is None:
-            return jsonify(error="Sign in again"), 401
+        session, error = take_session()
+        if error:
+            return error
         if session.profile_consent != "accepted":
-            return jsonify(error="Profile access not granted"), 403
-        return jsonify(profile=profile_store.get(session.subject))
+            return finish_request(session, jsonify(error="Profile access not granted"), 403)
+        try:
+            profile = profile_store.get(session.subject)
+        except sqlite3.Error:
+            return finish_request(session, jsonify(error="Profile unavailable"), 503)
+        return finish_request(session, jsonify(profile=profile))
 
     @app.post("/auth/profile/consent")
     def profile_consent():
@@ -174,14 +178,17 @@ def create_app():
         return Response(status=204, headers={"X-Object-URI": uri})
 
     def take_session():
-        if request.headers.get("Origin") != public_origin:
+        # Browsers may omit Origin on a same-origin GET. POST always requires it.
+        origin = request.headers.get("Origin")
+        if (request.method == "POST" or origin is not None) and origin != public_origin:
             return None, (jsonify(error="Invalid request origin"), 403)
         session = store.take(request.cookies.get(SESSION_COOKIE))
         if session is None:
             # A request with an old ID must not clear a newer cookie in the browser.
             return None, (jsonify(error="Sign in again"), 401)
-        # Allow enough time for the subsequent CDN authorization subrequest.
-        if session.access_expires_at <= monotonic() + 15:
+        # Keep valid tokens on profile reads. Reports need time for CDN authorization.
+        margin = 15 if request.method == "POST" else 0
+        if session.access_expires_at <= monotonic() + margin:
             try:
                 requested_at = monotonic()
                 tokens = keycloak.refresh(store.decrypt_refresh(session))

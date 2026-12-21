@@ -1,4 +1,4 @@
-"""Install the exported browser flow on an existing local Keycloak realm."""
+"""Upgrade password and Yandex sign-in on an existing local Keycloak realm."""
 
 import json
 import os
@@ -24,8 +24,16 @@ def install(session, server, config):
     current = api("GET")["browserFlow"]
     if current not in ("browser", target):
         raise RuntimeError(f"Existing custom browser flow {current!r} needs manual review")
-    if not api("GET", "/authentication/required-actions/CONFIGURE_TOTP")["enabled"]:
-        raise RuntimeError("Enable Configure OTP under Authentication → Required actions first")
+    broker = next(p for p in config["identityProviders"] if p["alias"] == "yandex")
+    post_login = broker["postBrokerLoginFlowAlias"]
+    idp_path = "/identity-provider/instances/yandex"
+    idp = api("GET", idp_path)
+    if idp.get("postBrokerLoginFlowAlias") not in (None, "", post_login):
+        raise RuntimeError("Existing custom Yandex post-login flow needs manual review")
+    setup_path = "/authentication/required-actions/CONFIGURE_TOTP"
+    setup = api("GET", setup_path)
+    if not setup["enabled"] or not setup["defaultAction"]:
+        api("PUT", setup_path, {**setup, "enabled": True, "defaultAction": True})
 
     def steps(alias):
         entries = api("GET", f"/authentication/flows/{alias}/executions")
@@ -34,13 +42,13 @@ def install(session, server, config):
     def name(entry):
         return entry.get("providerId") or entry["displayName"]
 
-    def populate(alias):
+    def populate(alias, *, active):
         path = f"/authentication/flows/{alias}/executions"
         desired = flows[alias]["authenticationExecutions"]
         for spec in desired:
             key = spec.get("flowAlias") or spec["authenticator"]
             step = next((e for e in steps(alias) if name(e) == key), None)
-            if step is None and current != target:
+            if step is None and not active:
                 if "flowAlias" in spec:
                     child = flows[key]
                     api("POST", path + "/flow", {
@@ -53,28 +61,57 @@ def install(session, server, config):
                 step = next(e for e in steps(alias) if name(e) == key)
             if step is None:
                 raise RuntimeError(f"Missing step in active flow {alias}: {key}")
-            if step["requirement"] != spec["requirement"] and current != target:
+            if step["requirement"] != spec["requirement"] and not active:
                 api("PUT", path, {**step, "requirement": spec["requirement"]})
             if "flowAlias" in spec:
-                populate(key)
+                populate(key, active=active)
 
         actual = [(name(e), e["requirement"]) for e in steps(alias)]
         expected = [(s.get("flowAlias") or s["authenticator"], s["requirement"]) for s in desired]
         if actual != expected:
             raise RuntimeError(f"Unexpected execution order or requirements in {alias}")
 
-    if not any(f["alias"] == target for f in api("GET", "/authentication/flows")):
-        flow = flows[target]
-        api("POST", "/authentication/flows", {
-            k: flow[k] for k in ("alias", "description", "providerId", "topLevel", "builtIn")
-        })
-    # Build and verify the whole flow before replacing the browser binding.
-    populate(target)
+    existing = {f["alias"] for f in api("GET", "/authentication/flows")}
+    for alias, bound in ((target, current), (post_login, idp.get("postBrokerLoginFlowAlias"))):
+        if alias not in existing:
+            flow = flows[alias]
+            api("POST", "/authentication/flows", {
+                k: flow[k] for k in ("alias", "description", "providerId", "topLevel", "builtIn")
+            })
+        populate(alias, active=alias == bound)
+
+    # Keep the existing OAuth credentials and any additional scopes.
+    scopes = idp["config"].get("defaultScope", "").split()
+    scope = " ".join(dict.fromkeys([*scopes, "login:email", "login:info"]))
+    claims = {k: broker["config"][k] for k in ("givenNameClaim", "familyNameClaim")}
+    updated = {**idp, "postBrokerLoginFlowAlias": post_login,
+               "config": {**idp["config"], "defaultScope": scope, **claims}}
+    if idp != updated:
+        api("PUT", idp_path, updated)
+    actual = api("GET", idp_path)
+    if (actual.get("postBrokerLoginFlowAlias") != post_login
+            or actual["config"]["defaultScope"] != scope
+            or any(actual["config"].get(k) != v for k, v in claims.items())):
+        raise RuntimeError("Keycloak did not confirm Yandex sign-in settings")
+
     if current != target:
         api("PUT", "", {"browserFlow": target})
     if api("GET")["browserFlow"] != target:
         raise RuntimeError("Keycloak did not confirm the browser flow binding")
-    print(f"{config['realm']}: {target} verified")
+
+    # Default actions do not cover existing local, LDAP or brokered accounts.
+    first = 0
+    while users := api("GET", f"/users?first={first}&max=100"):
+        for user in users:
+            actions = user.get("requiredActions", [])
+            if user.get("serviceAccountClientId") or user.get("totp") or "CONFIGURE_TOTP" in actions:
+                continue
+            path = "/users/" + user["id"]
+            api("PUT", path, {"requiredActions": [*actions, "CONFIGURE_TOTP"]})
+            if "CONFIGURE_TOTP" not in api("GET", path)["requiredActions"]:
+                raise RuntimeError(f"Keycloak did not confirm OTP setup for {user['username']}")
+        first += len(users)
+    print(f"{config['realm']}: {target}, {post_login} and OTP enrollment verified")
 
 
 def main():
