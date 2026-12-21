@@ -1,0 +1,10 @@
+# Generate a new client secret for the first import with openssl rand -hex 32
+BIONICPRO_AUTH_CLIENT_SECRET=
+LDAP_BIND_PASSWORD=bionicpro-local-ldap-bind
+LDAP_ADMIN_PASSWORD=bionicpro-local-ldap-admin
+LDAP_CONFIG_PASSWORD=bionicpro-local-ldap-config
+REPORTS_API_URL=http://reports-api:8000
+YANDEX_CLIENT_ID=
+YANDEX_CLIENT_SECRET=
+YANDEX_SCOPE="login:email login:info"
+PROFILE_DB_PATH=/app/data/bionicpro-profiles.sqlite3

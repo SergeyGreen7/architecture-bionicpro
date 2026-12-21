@@ -1,6 +1,30 @@
 version: '3.8'
 
 services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: BionicPRO Branch
+      LDAP_DOMAIN: example.com
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:-bionicpro-local-ldap-admin}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD:-bionicpro-local-ldap-config}
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_USERNAME: readonly
+      LDAP_READONLY_USER_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
+      LDAP_TLS: "false"
+    volumes:
+      - ./ldap/config.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/01-bionicpro.ldif:ro
+      - ldap_data:/var/lib/ldap
+      - ldap_config:/etc/ldap/slapd.d
+    networks:
+      - directory
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://127.0.0.1:389 -D cn=readonly,dc=example,dc=com -w \"$$LDAP_READONLY_USER_PASSWORD\" -b ou=People,dc=example,dc=com -s base dn >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   keycloak_db:
     image: postgres:14
     environment:
@@ -8,35 +32,109 @@ services:
       POSTGRES_USER: keycloak_user
       POSTGRES_PASSWORD: keycloak_password
     volumes:
-      - ./postgres-keycloak-data:/var/lib/postgresql/data
+      - keycloak_db_26:/var/lib/postgresql/data
     ports:
       - "5433:5432"
   keycloak:
-    image: quay.io/keycloak/keycloak:21.1
+    image: quay.io/keycloak/keycloak:26.8.3
     environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://keycloak_db:5432/keycloak_db
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      BIONICPRO_AUTH_CLIENT_SECRET: ${BIONICPRO_AUTH_CLIENT_SECRET:?Set BIONICPRO_AUTH_CLIENT_SECRET in .env or in the shell}
+      BIONICPRO_AUTH_PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-bionicpro-local-ldap-bind}
+      YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+      YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+      YANDEX_SCOPE: ${YANDEX_SCOPE:-login:email login:info}
+      KC_FEATURES: identity-brokering-api:v2
     command: 
       - start-dev
       - --import-realm
     volumes:
-      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
+      - ./keycloak/providers:/opt/keycloak/providers:ro
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    networks:
+      - default
+      - directory
     depends_on:
-      - keycloak_db
+      keycloak_db:
+        condition: service_started
+      ldap:
+        condition: service_healthy
+  bionicpro-auth:
+    build: ./backend
+    environment:
+      BIONICPRO_AUTH_CLIENT_SECRET: ${BIONICPRO_AUTH_CLIENT_SECRET:?Set BIONICPRO_AUTH_CLIENT_SECRET in .env or in the shell}
+      PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      REPORTS_API_URL: ${REPORTS_API_URL:-http://reports-api:8000}
+      PERSISTENT_SQLITE_PATH: ${PERSISTENT_SQLITE_PATH:-/data/db.sqlite}
+      PROFILE_DB_PATH: /app/data/bionicpro-profiles.sqlite3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - keycloak
+    volumes:
+      - profile_data:/app/data
+
+  reports-api:
+    profiles: [reports]
+    build: ./backend
+    command: ["gunicorn", "--bind", "0.0.0.0:8000", "--threads", "4", "--no-control-socket", "reports:create_app()"]
+    environment:
+      PUBLIC_ORIGIN: ${BIONICPRO_AUTH_PUBLIC_ORIGIN:-http://localhost:3000}
+      REPORTS_S3_SECRET: ${REPORTS_S3_SECRET:-local-reports-storage}
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      CLICKHOUSE_URL: ${REPORTS_CLICKHOUSE_URL:-http://clickhouse:8123}
+      CLICKHOUSE_USER: ${REPORTS_CLICKHOUSE_USER:-reports_reader}
+      CLICKHOUSE_PASSWORD: ${REPORTS_CLICKHOUSE_PASSWORD:-local-reports-reader}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - default
+      - reports_data
+    depends_on:
+      - keycloak
+
+  reports-cdn:
+    profiles: [reports]
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - default
+      - reports_data
+    depends_on:
+      - bionicpro-auth
+      - reports-api
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
-    environment:
-      REACT_APP_API_URL: http://localhost:8000
-      REACT_APP_KEYCLOAK_URL: http://localhost:8080
-      REACT_APP_KEYCLOAK_REALM: reports-realm
-      REACT_APP_KEYCLOAK_CLIENT_ID: reports-frontend
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - bionicpro-auth
+
+networks:
+  reports_data:
+    external: true
+    name: ${REPORTS_NETWORK:-bionicpro-dag_default}
+  directory:
+    internal: true
+
+volumes:
+  ldap_data:
+  ldap_config:
+  profile_data:
+  keycloak_db_26:
