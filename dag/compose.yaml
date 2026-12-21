@@ -149,6 +149,7 @@ services:
       CRM_REPLICATION_PASSWORD: ${CRM_REPLICATION_PASSWORD:-local-crm-capture}
     volumes: &cdc-volumes
       - ./cdc:/cdc:ro
+      - ../debezium:/debezium:ro
       - ./dags:/opt/airflow/dags:ro
       - airflow-logs:/opt/airflow/logs
     depends_on:

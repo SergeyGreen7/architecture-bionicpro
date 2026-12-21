@@ -16,7 +16,7 @@ CONNECTOR = "http://connect:8083/connectors/crm-ownership"
 
 def configure():
     # Keep an already running connector (and its offsets) when Compose starts again.
-    config = json.loads((HERE / "connector.json").read_text())
+    config = json.loads(Path("/debezium/connector.json").read_text())
     config["database.password"] = os.environ["CRM_REPLICATION_PASSWORD"]
     current = requests.get(CONNECTOR + "/config", timeout=10)
     if current.status_code != 404:
