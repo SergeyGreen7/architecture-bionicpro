@@ -33,6 +33,15 @@ export default function ReportDownload({ onSessionExpired }: Props) {
         method: 'POST',
         credentials: 'same-origin',
       });
+      if (response.status === 503) {
+        const failure = await response.json();
+        if (failure.code === 'report_not_ready') {
+          const dates: string[] = failure.missing_dates;
+          const summary = dates.length > 3 ? `${dates[0]} and ${dates.length - 1} other days` : dates.join(', ');
+          setError(`Report data is not ready for ${summary}. Choose other dates or try again later.`);
+          return;
+        }
+      }
       if (response.status === 401 || response.status === 503) {
         onSessionExpired();
         return;

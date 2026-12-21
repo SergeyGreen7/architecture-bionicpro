@@ -2,6 +2,7 @@ import json
 import os
 import time
 import unittest
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -29,7 +30,11 @@ class ReportsTest(unittest.TestCase):
             "CLICKHOUSE_PASSWORD": "fake",
         }
         self.objects = {}
-        self.revisions = {}
+        self.revisions = {
+            (end - timedelta(days=i)).isoformat(): f"published-{i}"
+            for end in (date(2025, 2, 1), datetime.now(UTC).date())
+            for i in range(1, 31)
+        }
         with patch.dict(os.environ, env), patch("reports.jwt.PyJWKClient") as jwks, \
                 patch("report_storage.boto3.client") as s3:
             self.s3 = s3.return_value
@@ -118,6 +123,22 @@ class ReportsTest(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json["start"], "2025-01-02")
         self.assertEqual(self.stored(result)["rows"], [])
+
+    def test_missing_day_blocks_the_whole_period_and_cached_download_until_published(self):
+        query = "?start=2025-01-15&end=2025-01-18"
+        url = self.get(query).json["url"]
+        del self.revisions["2025-01-16"]
+        for result in (self.get(query), self.get(download=url),
+                       self.get("?start=2025-01-16&end=2025-01-17")):
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(result.json["code"], "report_not_ready")
+            self.assertEqual(result.json["missing_dates"], ["2025-01-16"])
+            self.assertNotIn("url", result.json)
+        self.s3.head_object.assert_called_once()
+        self.query.assert_called_once()
+        self.s3.put_object.assert_called_once()
+        self.revisions["2025-01-16"] = "backfilled"
+        self.assertEqual(self.stored(self.get(query))["rows"], [])
 
     def test_s3_hit_skips_clickhouse_even_for_empty_ranges(self):
         first = self.get()

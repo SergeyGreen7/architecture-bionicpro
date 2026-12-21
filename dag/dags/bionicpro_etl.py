@@ -144,7 +144,13 @@ def publish_days(days, *, next_offset=None, telemetry_count=None):
     storage = revision_store()
     revisions = read_revisions(storage)
     if days:
-        revisions.update(dict.fromkeys(days))
+        # Only a successful telemetry load may establish a published day.
+        # A null revision reserves an already published day for CDC retries.
+        for day in days:
+            if telemetry_count is not None:
+                revisions.pop(day, None)
+            else:
+                revisions[day] = None
         storage.put_object(**MANIFEST, Body=json.dumps(revisions).encode())
     rows = 0
     for day in days:
@@ -152,6 +158,7 @@ def publish_days(days, *, next_offset=None, telemetry_count=None):
             partition = date.fromisoformat(day).strftime("%Y%m%d")
             replace_day("cdc.telemetry", "staging.telemetry_day", partition, telemetry_count)
         rows += aggregate_day(day)
+        # A successfully processed day with zero rows is also complete.
         revisions[day] = uuid4().hex
     if next_offset is not None:
         revisions["_crm_next_offset"] = next_offset
@@ -182,7 +189,8 @@ def publish_mart(day, expected_events):
 def reconcile():
     """Rebuild only dates touched by the old or new CRM interval."""
     with publication_lock():
-        start = int(read_revisions(revision_store()).get("_crm_next_offset", 0))
+        revisions = read_revisions(revision_store())
+        start = int(revisions.get("_crm_next_offset", 0))
         end = int(clickhouse("SELECT stream_offset + 1 FROM cdc.ownership_changes "
                              "ORDER BY stream_offset DESC LIMIT 1") or 0)
         if end <= start:
@@ -200,5 +208,8 @@ def reconcile():
             WHERE t.event_time >= c.since AND (c.until IS NULL OR t.event_time < c.until)
             ORDER BY 1
         """).splitlines()
+        # The archive may contain telemetry from an interrupted Airflow run.
+        # Its next successful publication will use the latest CRM ownership.
+        days = [day for day in days if day in revisions]
         publish_days(days, next_offset=end)
         return days

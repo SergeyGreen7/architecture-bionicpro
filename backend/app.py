@@ -236,6 +236,13 @@ def fetch_report(reports_url, access_token, filters):
         return Response("Report service unavailable", status=502)
     if upstream.status_code == 400:
         return Response("Invalid report parameters", status=400)
+    if upstream.status_code == 503:
+        try:
+            failure = upstream.json()
+        except ValueError:
+            failure = None
+        if isinstance(failure, dict) and failure.get("code") == "report_not_ready":
+            return Response(upstream.content, status=503, mimetype="application/json")
     if upstream.status_code in (401, 403, 404):
         # A report API can reject a token for reasons unrelated to this browser session.
         status = 403 if upstream.status_code == 401 else upstream.status_code

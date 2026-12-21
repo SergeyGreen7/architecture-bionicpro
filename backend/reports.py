@@ -10,7 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from flask import Flask, Response, g, jsonify, request
 from werkzeug.datastructures import MultiDict
 
-from report_storage import Publishing, ReportStorage, owner_prefix
+from report_storage import ReportNotReady, ReportStorage, owner_prefix
 
 
 REPORT_SQL = """
@@ -84,7 +84,11 @@ def create_app():
 
         g.owner = owner
 
-    @app.errorhandler(Publishing)
+    @app.errorhandler(ReportNotReady)
+    def not_ready(error):
+        return jsonify(error=str(error), code="report_not_ready",
+                       missing_dates=error.missing_dates), 503
+
     @app.errorhandler(BotoCoreError)
     @app.errorhandler(ClientError)
     @app.errorhandler(requests.RequestException)
@@ -102,7 +106,15 @@ def create_app():
             return jsonify(error="Use only start and end (YYYY-MM-DD), up to 366 completed days"), 400
 
         key = storage.key(g.owner, start, end)
-        cache = storage.get_or_create(key, lambda: read_report(g.owner, start, end))
+
+        def generate():
+            report = read_report(g.owner, start, end)
+            # A partition may have been replaced while ClickHouse was reading.
+            if storage.key(g.owner, start, end) != key:
+                raise ValueError("Report revisions changed during generation")
+            return report
+
+        cache = storage.get_or_create(key, generate)
         response = jsonify(url=f"{public_origin}/cdn/{key}", start=start, end=end)
         response.headers["X-Report-Cache"] = cache
         return response

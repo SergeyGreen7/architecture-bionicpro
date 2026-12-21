@@ -15,8 +15,12 @@ from botocore.exceptions import ClientError
 BUCKET = "bionicpro"
 
 
-class Publishing(Exception):
-    """The requested range includes a partition being replaced by Airflow."""
+class ReportNotReady(Exception):
+    """Some UTC days have no completed publication yet."""
+
+    def __init__(self, missing_dates):
+        super().__init__("Report data is not ready for the requested period")
+        self.missing_dates = missing_dates
 
 
 def owner_prefix(subject):
@@ -40,20 +44,25 @@ class ReportStorage:
             manifest = self.s3.get_object(Bucket=BUCKET, Key="mart/revisions.json")
             revisions = json.loads(manifest["Body"].read())
         except self.s3.exceptions.NoSuchKey:
-            # An existing ClickHouse installation may predate the first DAG run with S3.
+            # Before the first publication no day can be treated as complete.
             revisions = {}
         if not isinstance(revisions, dict):
             raise ValueError("Invalid mart manifest")
         day, until = date.fromisoformat(start), date.fromisoformat(end)
         versions = []
+        missing_dates = []
         while day < until:
-            revision = revisions.get(day.isoformat(), "")
-            if revision is None:
-                raise Publishing
-            if not isinstance(revision, str):
+            # An empty day has a revision too. Never infer readiness from row counts.
+            revision = revisions.get(day.isoformat())
+            if revision is not None and not isinstance(revision, str):
                 raise ValueError("Invalid mart revision")
-            versions.append(revision)
+            if not revision or not revision.strip():
+                missing_dates.append(day.isoformat())
+            else:
+                versions.append(revision)
             day += timedelta(days=1)
+        if missing_dates:
+            raise ReportNotReady(missing_dates)
         version = hashlib.sha256(json.dumps(versions).encode()).hexdigest()
         return f"{owner_prefix(subject)}{start}/{end}/{version}.json"
 
