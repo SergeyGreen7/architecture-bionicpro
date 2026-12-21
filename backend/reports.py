@@ -23,10 +23,9 @@ REPORT_SQL = """
 """
 
 
-def report_period(args):
+def report_period(args, today):
     if any(key not in {"start", "end"} or len(args.getlist(key)) != 1 for key in args):
         raise ValueError
-    today = datetime.now(UTC).date()
     end = date.fromisoformat(args["end"]) if "end" in args else today
     start = date.fromisoformat(args["start"]) if "start" in args else end - timedelta(days=30)
     if ("start" in args and args["start"] != start.isoformat()
@@ -100,17 +99,19 @@ def create_app():
     def reports():
         if request.stream.read(1):
             return jsonify(error="Pass only start and end in the query string"), 400
+        # Pin the UTC day across the lookup, query and write, even at midnight.
+        generated_on = datetime.now(UTC).date()
         try:
-            start, end = report_period(request.args)
+            start, end = report_period(request.args, generated_on)
         except (ValueError, OverflowError):
             return jsonify(error="Use only start and end (YYYY-MM-DD), up to 366 completed days"), 400
 
-        key = storage.key(g.owner, start, end)
+        key = storage.key(g.owner, generated_on, start, end)
 
         def generate():
             report = read_report(g.owner, start, end)
             # A partition may have been replaced while ClickHouse was reading.
-            if storage.key(g.owner, start, end) != key:
+            if storage.key(g.owner, generated_on, start, end) != key:
                 raise ValueError("Report revisions changed during generation")
             return report
 
@@ -124,14 +125,17 @@ def create_app():
         # Recheck the JWT, owner and current revision even for a warm CDN entry.
         path = request.headers.get("X-Report-URI", "")
         prefix = "/cdn/" + owner_prefix(g.owner)
-        match = re.fullmatch(re.escape(prefix) + r"([0-9-]{10})/([0-9-]{10})/[a-f0-9]{64}\.json", path)
+        match = re.fullmatch(re.escape(prefix) + r"([0-9-]{10})/([0-9-]{10})/([0-9-]{10})/[a-f0-9]{64}\.json", path)
         if not match:
             return Response(status=403)
         try:
-            start, end = report_period(MultiDict({"start": match[1], "end": match[2]}))
+            generated_on = date.fromisoformat(match[1])
+            if generated_on > datetime.now(UTC).date():
+                return Response(status=403)
+            start, end = report_period(MultiDict({"start": match[2], "end": match[3]}), generated_on)
         except (ValueError, OverflowError):
             return Response(status=403)
-        key = storage.key(g.owner, start, end)
+        key = storage.key(g.owner, generated_on, start, end)
         if path != f"/cdn/{key}":
             return Response(status=403)
         return Response(status=204, headers={"X-Object-URI": storage.origin_uri(key)})

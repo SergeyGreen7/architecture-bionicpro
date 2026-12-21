@@ -39,7 +39,7 @@ class ReportStorage:
         # many distinct periods and coalesce concurrent misses for the same key.
         self.locks = [Lock() for _ in range(64)]
 
-    def key(self, subject, start, end):
+    def key(self, subject, generated_on, start, end):
         try:
             manifest = self.s3.get_object(Bucket=BUCKET, Key="mart/revisions.json")
             revisions = json.loads(manifest["Body"].read())
@@ -64,7 +64,7 @@ class ReportStorage:
         if missing_dates:
             raise ReportNotReady(missing_dates)
         version = hashlib.sha256(json.dumps(versions).encode()).hexdigest()
-        return f"{owner_prefix(subject)}{start}/{end}/{version}.json"
+        return f"{owner_prefix(subject)}{generated_on}/{start}/{end}/{version}.json"
 
     def get_or_create(self, key, generate):
         with self.locks[hash(key) % len(self.locks)]:
